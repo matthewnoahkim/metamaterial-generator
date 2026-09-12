@@ -284,11 +284,12 @@ def optimize_cell(vf, objective, beta, aniso_sign, seed, iters=150,
     order = np.argsort(-xPhys)
     solid = np.zeros(nel, dtype=np.uint8)
     solid[order[:k]] = 1
-    return solid.reshape(m, m)
+    xphys_u8 = (np.clip(xPhys, 0.0, 1.0) * 255).astype(np.uint8)
+    return solid.reshape(m, m), xphys_u8.reshape(m, m)
 
 
 def make_cell(args):
-    idx, rmin, iters, seed_base = args
+    idx, rmin, iters, seed_base, continuous = args
     rng = np.random.default_rng(seed_base + idx)
     for attempt in range(6):
         vf = float(rng.uniform(0.25, 0.65))
@@ -296,8 +297,11 @@ def make_cell(args):
         beta = float(rng.uniform(0.3, 1.0)) if objective == "auxetic" else 0.0
         aniso_sign = float(rng.choice([-1.0, 1.0])) if objective == "anisotropic" else 1.0
         seed = seed_base * 1_000_003 + idx * 97 + attempt
-        solid = optimize_cell(vf, objective, beta, aniso_sign, seed, iters=iters)
+        solid, xphys_img = optimize_cell(vf, objective, beta, aniso_sign, seed, iters=iters)
 
+        # accept/reject and labels always come from the binarized cell --
+        # only the SAVED IMAGE differs by --continuous. Labels represent
+        # "what you get once this cell is manufactured/thresholded."
         con = metrics.connectivity(solid)
         if not (con["periodic_connected_x"] and con["periodic_connected_y"]):
             continue
@@ -313,7 +317,8 @@ def make_cell(args):
             continue
         hom = metrics.homogenize(solid)
         e_mean = 0.5 * (hom["E_eff_x_rel"] + hom["E_eff_y_rel"])
-        return {"solid": solid, "vf": float(solid.mean()), "e_mean": e_mean,
+        image = xphys_img if continuous else (solid * 255).astype(np.uint8)
+        return {"image": image, "vf": float(solid.mean()), "e_mean": e_mean,
                 "objective": objective, "beta": beta}
     return None
 
@@ -330,6 +335,9 @@ def main():
     ap.add_argument("--iters", type=int, default=150, help="max OC iterations per cell")
     ap.add_argument("--workers", type=int, default=0, help="parallel worker processes (0/1 = serial)")
     ap.add_argument("--montage", default=None, help="also write an NxN contact sheet here for visual QA")
+    ap.add_argument("--continuous", action="store_true",
+                    help="save the converged continuous density field (0-255 grayscale) "
+                         "instead of the thresholded binary image; labels/accept-gate unchanged")
     args = ap.parse_args()
 
     img_dir = os.path.join(args.out, "images")
@@ -345,7 +353,7 @@ def main():
     batch_n = max(args.workers, 1) * 8
     try:
         while made < args.n and next_idx < args.n * 20:
-            batch = [(i, args.rmin, args.iters, args.seed)
+            batch = [(i, args.rmin, args.iters, args.seed, args.continuous)
                      for i in range(next_idx, next_idx + batch_n)]
             next_idx += batch_n
             results = pool.map(make_cell, batch) if pool else [make_cell(a) for a in batch]
@@ -353,13 +361,12 @@ def main():
                 if r is None or made >= args.n:
                     continue
                 fname = f"simp_{made:05d}.png"
-                Image.fromarray((r["solid"] * 255).astype(np.uint8), mode="L").save(
-                    os.path.join(img_dir, fname))
+                Image.fromarray(r["image"], mode="L").save(os.path.join(img_dir, fname))
                 rows.append({"filename": fname, "volume_fraction": round(r["vf"], 4),
                             "E_mean_rel": round(float(r["e_mean"]), 6),
                             "objective": r["objective"], "beta": round(r["beta"], 3)})
                 if args.montage and len(thumbs) < 64:
-                    thumbs.append(r["solid"])
+                    thumbs.append(r["image"])
                 made += 1
             print(f"  {made}/{args.n}  (consumed {next_idx} attempts)")
     finally:
@@ -379,7 +386,7 @@ def main():
         sheet = np.full((g * (s + 2), g * (s + 2)), 200, np.uint8)
         for i, t in enumerate(thumbs):
             r, c = divmod(i, g)
-            sheet[r * (s + 2):r * (s + 2) + s, c * (s + 2):c * (s + 2) + s] = (1 - t) * 255
+            sheet[r * (s + 2):r * (s + 2) + s, c * (s + 2):c * (s + 2) + s] = t
         Image.fromarray(sheet, mode="L").resize((g * (s + 2) * 6,) * 2,
             Image.NEAREST).save(args.montage)
         print(f"montage -> {args.montage}")

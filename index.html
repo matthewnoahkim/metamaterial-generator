@@ -67,6 +67,14 @@ canvas{image-rendering:pixelated;border:1px solid #000}
 </div>
 
 <div class="ctrl">
+<label>Geometry style</label>
+<div class="seg" id="geom">
+  <button type="button" data-g="std" class="on">Clip-art</button>
+  <button type="button" data-g="simpc">SIMP-optimized (experimental)</button>
+</div>
+</div>
+
+<div class="ctrl">
 <label>Symmetry</label>
 <div class="seg"><button type="button" id="symT">Enforce biaxial</button></div>
 </div>
@@ -96,6 +104,7 @@ canvas{image-rendering:pixelated;border:1px solid #000}
 <h3>How it works</h3>
 <p>The ONNX graph is the denoiser; the DDIM loop, classifier-free guidance, and the evaluator all run in JavaScript.</p>
 <p>Volume-fraction control is calibrated and reliable in roughly 0.37–0.57. Stiffness conditioning separates low vs high by about 2&times;.</p>
+<p><b>Geometry style: SIMP-optimized (experimental)</b> switches to a second standard-schema model trained on real from-scratch SIMP topology-optimization output (not hand-drawn clip art), diffusing a continuous density field rather than a thresholded binary image. Raw, unpostprocessed samples measure far cleaner than the clip-art model's own raw output on this project's connectivity metrics — see <a href="model/EXPORT_NOTES.md">EXPORT_NOTES.md</a> for the full numbers. vf control is well-behaved for requests 0.2–0.5 (achieved ≈0.28–0.60) and saturates toward fully-solid above that; stiffness separates low vs high by about 1.7&times;. Newer and less battle-tested than the clip-art model — worth trying, not yet the default.</p>
 <p><b>Solidify</b> removes tiny floating specks and fills lone pinholes after sampling, so cells read as solid shapes rather than scattered noise; ranking then favours connected, few-piece designs. Every number shown is re-measured on the cleaned cell.</p>
 <p><b>Optimize stiffness (SIMP)</b> refines each sample with a few iterations of inverse-homogenization topology optimization — density-filtered for a minimum length scale. This is the "generate-then-optimize" idea: diffusion proposes, topology optimization polishes into a clean, connected, mechanically optimal shape (Sigmund 1994; Andreassen&nbsp;et&nbsp;al.&nbsp;2011). In standard mode it maximizes bulk modulus; in <b>auxetic</b> mode it minimizes C<sub>1122</sub>&nbsp;&minus;&nbsp;&beta;(C<sub>1111</sub>+C<sub>2222</sub>) with enforced symmetry (Sigmund&nbsp;1995) and is kept only if it actually lowers the measured Poisson's ratio — so it can deepen auxeticity but never harm it (a short polish can't create re-entrant geometry from scratch).</p>
 <p><b>Physics guidance</b> folds the same objective <i>into</i> denoising instead of after it (TopoDiff-style; Mazé&nbsp;&amp;&nbsp;Ahmed&nbsp;2023): over the last few DDIM steps the clean-cell estimate is nudged along the stiffness (or, in auxetic mode, the negative-Poisson) gradient — one FE solve per cell per step, volume-preserved. Unlike the post-hoc polish it keeps the batch diverse, but it is slower.</p>
@@ -484,27 +493,37 @@ const T_STEPS=400, IMGD=32, M=24;
 const betas=Array.from({length:T_STEPS},(_,i)=>1e-4+(0.02-1e-4)*i/(T_STEPS-1));
 const abar=(()=>{const a=new Float64Array(T_STEPS);let c=1;for(let i=0;i<T_STEPS;i++){c*=(1-betas[i]);a[i]=c;}return a;})();
 
-// vf calibration (epoch 25, guidance 3): request -> achieved. Invert to hit a target.
-const CAL_REQ=[0.2,0.3,0.4,0.5,0.6,0.7];
-const CAL_ACH=[0.367,0.400,0.442,0.488,0.529,0.567];
-function vfRequestFor(targetAchieved){
-  // piecewise-linear inverse of CAL_ACH -> CAL_REQ, clamped
-  const t=Math.max(CAL_ACH[0],Math.min(CAL_ACH[CAL_ACH.length-1],targetAchieved));
-  for(let i=0;i<CAL_ACH.length-1;i++){
-    if(t<=CAL_ACH[i+1]){
-      const f=(t-CAL_ACH[i])/(CAL_ACH[i+1]-CAL_ACH[i]);
-      return CAL_REQ[i]+f*(CAL_REQ[i+1]-CAL_REQ[i]);
+// vf calibration: request -> achieved, per model. Invert to hit a target.
+// std: epoch 25, guidance 3 (clip-art data). simpc: ddpm2_simp_ep90, guidance
+// 3 (real-SIMP data, continuous-density trained) -- well-behaved 0.2-0.5
+// request, then saturates fast toward fully-solid above that (0.6->0.84,
+// 0.7->0.95), unlike std's smoothly-compressed-but-monotonic full range.
+const CAL_TABLES={
+  std:  {req:[0.2,0.3,0.4,0.5,0.6,0.7], ach:[0.367,0.400,0.442,0.488,0.529,0.567]},
+  simpc:{req:[0.2,0.3,0.4,0.5,0.6,0.7], ach:[0.2773,0.3242,0.4040,0.5972,0.8404,0.9536]},
+};
+function vfRequestFor(targetAchieved,model="std"){
+  const {req,ach}=CAL_TABLES[model];
+  // piecewise-linear inverse of ach -> req, clamped
+  const t=Math.max(ach[0],Math.min(ach[ach.length-1],targetAchieved));
+  for(let i=0;i<ach.length-1;i++){
+    if(t<=ach[i+1]){
+      const f=(t-ach[i])/(ach[i+1]-ach[i]);
+      return req[i]+f*(req[i+1]-req[i]);
     }
   }
-  return CAL_REQ[CAL_REQ.length-1];
+  return req[req.length-1];
 }
-function achievableRange(){return [CAL_ACH[0],CAL_ACH[CAL_ACH.length-1]];}
+function achievableRange(model="std"){const {ach}=CAL_TABLES[model]; return [ach[0],ach[ach.length-1]];}
 
 // ===================== onnxruntime sessions =====================
-// two models: the v2 mixed model (cond = [vf, stiffness one-hot], 4 dims) and
-// the auxetic specialist (cond = [vf, nu], 2 dims), loaded lazily on demand
+// three models, loaded lazily on demand: the v2 mixed model and the
+// SIMP-trained model (both cond = [vf, stiffness one-hot], 4 dims -- same
+// schema, different training data), and the auxetic specialist (cond =
+// [vf, nu], 2 dims).
 const MODELS={
   std:{file:"./model/ddpm2_ep25.onnx", condDim:4, session:null},
+  simpc:{file:"./model/ddpm2_simp_ep90.onnx", condDim:4, session:null},
   aux:{file:"./model/ddpm_aux_ep120.onnx", condDim:2, session:null},
 };
 let BACKEND="";
@@ -613,7 +632,7 @@ vf.oninput=()=>{document.getElementById("vfL").textContent=(+vf.value).toFixed(2
 guid.oninput=()=>{document.getElementById("guidL").textContent=(+guid.value).toFixed(1);};
 steps.oninput=()=>{document.getElementById("stepsL").textContent=steps.value;};
 
-let STIFF=2, SYM=false;
+let STIFF=2, SYM=false, GEOM="std";
 const nuT=document.getElementById("nuT");
 function nuTarget(){return +nuT.value;}
 function auxMode(){return nuTarget()<-0.05;}
@@ -633,6 +652,13 @@ document.getElementById("symT").onclick=()=>{
   SYM=!SYM;
   document.getElementById("symT").classList.toggle("on",SYM);
 };
+document.getElementById("geom").onclick=e=>{
+  if(e.target.dataset.g!==undefined){
+    [...document.getElementById("geom").children].forEach(b=>b.classList.remove("on"));
+    e.target.classList.add("on");
+    GEOM=e.target.dataset.g;
+  }
+};
 // always on (toggles removed from the UI): despeckle, SIMP polish, physics guidance
 const SOLID=true, OPT=true, GUIDE=true;
 
@@ -649,9 +675,10 @@ function drawCell(canvas,a,n){
 }
 
 go.onclick=async()=>{
-  const isAux=auxMode(), which=isAux?"aux":"std";
+  const isAux=auxMode(), which=isAux?"aux":GEOM;
+  const modelLabel=isAux?"auxetic specialist":(GEOM==="simpc"?"SIMP-trained":"standard");
   if(!MODELS[which].session){
-    status.textContent="Loading "+(isAux?"auxetic specialist":"standard")+" model…";
+    status.textContent="Loading "+modelLabel+" model…";
     try{ const be=await loadModel(which); status.textContent="Model loaded ("+be+" backend)."; }
     catch(e){ status.textContent="Failed to load model. Run from a local web server so the .onnx file can be fetched. Error: "+e.message; return; }
   }
@@ -671,7 +698,7 @@ go.onclick=async()=>{
     const nuReq=Math.min(-0.2,Math.max(-1.0,targetNu));
     condVec=[targetVF,nuReq];
   }else{
-    const c=[vfRequestFor(targetVF),0,0,0]; c[1+STIFF]=1; condVec=c;
+    const c=[vfRequestFor(targetVF,which),0,0,0]; c[1+STIFF]=1; condVec=c;
   }
   // physics guidance (Option D): steer sampling over the last K denoising steps,
   // toward stiffer cells (std) or lower Poisson (auxetic).
@@ -679,7 +706,7 @@ go.onclick=async()=>{
     ? {K:Math.min(12,Math.max(4,Math.round(nSteps*0.3))), strength:0.25,
        objective:isAux?"auxetic":"bulk", beta:0.5, target:isAux?targetNu:null} : null;
   status.textContent="Sampling "+n+" cells (target vf "+targetVF.toFixed(2)+
-    (isAux?", target ν "+targetNu.toFixed(2)+", auxetic model":", stiffness "+stiffName)+
+    (isAux?", target ν "+targetNu.toFixed(2)+", auxetic model":", stiffness "+stiffName+", "+modelLabel+" model")+
     (guide?", physics-guided":"")+")…";
   let cells=await sampleBatch(which,n,condVec,guidance,nSteps,p=>{
     status.textContent="Denoising… "+Math.round(p*100)+"%"+(guide?" (guided)":"");

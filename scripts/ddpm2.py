@@ -25,6 +25,7 @@ COND_DIM = 4
 STIFF = ["low", "medium", "high"]
 DATA = os.environ.get("DDPM_DATA", "/home/claude/unitcells_big")
 CKPT = os.environ.get("DDPM_CKPT", "/home/claude/checkpoints/ddpm2.pt")
+CONTINUOUS = bool(os.environ.get("DDPM_CONTINUOUS"))   # train on grayscale density, not thresholded binary
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 betas = torch.linspace(1e-4, 0.02, T_STEPS)
@@ -53,7 +54,8 @@ class Cells(Dataset):
         f, cond = self.items[i]
         img = Image.open(os.path.join(DATA, "images", f)).convert("L").resize(
             (IMG, IMG), Image.BILINEAR)
-        x = (np.array(img, np.float32) / 255.0 > 0.5).astype(np.float32) * 2 - 1
+        g = np.array(img, np.float32) / 255.0
+        x = (g if CONTINUOUS else (g > 0.5).astype(np.float32)) * 2 - 1
         return torch.from_numpy(x)[None], torch.from_numpy(cond)
 
 
@@ -200,7 +202,8 @@ def make_cond(vf, stiff, edges=None):
 
 
 @torch.no_grad()
-def ddim_sample(model, n, cond_vec, steps=50, guidance=2.0, seed=None, symmetrize=False):
+def ddim_sample(model, n, cond_vec, steps=50, guidance=2.0, seed=None, symmetrize=False,
+                threshold=True):
     if seed is not None: torch.manual_seed(seed)
     model.eval(); ab = abar.to(DEVICE)
     ts = torch.linspace(T_STEPS - 1, 0, steps, dtype=torch.long, device=DEVICE)
@@ -216,7 +219,7 @@ def ddim_sample(model, n, cond_vec, steps=50, guidance=2.0, seed=None, symmetriz
     p = (x.cpu().numpy()[:, 0] + 1) / 2
     if symmetrize:
         p = 0.25 * (p + p[:, :, ::-1] + p[:, ::-1, :] + p[:, ::-1, ::-1])
-    return (p >= 0.5).astype(np.uint8)
+    return (p >= 0.5).astype(np.uint8) if threshold else p
 
 
 def main():

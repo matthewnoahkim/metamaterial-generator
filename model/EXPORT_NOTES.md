@@ -1,3 +1,76 @@
+# ONNX Export: ddpm2_simp_ep90.onnx (SIMP-optimized geometry, vf + stiffness conditioning, EMA)
+
+Same schema and U-Net backbone as v2 (below) -- `cond = [vf, stiff_low, stiff_med,
+stiff_high]`, 4-dim -- but trained on a completely different data source: 5,000
+cells that are themselves the output of a real from-scratch density-based SIMP
+inverse-homogenization solver (`scripts/generate_simp_dataset.py`), not
+hand-drawn clip art. Trained with `DDPM_CONTINUOUS=1` (`ddpm2.py`) on the
+*continuous* density field each cell converged to, not its thresholded binary
+image -- diffusing a smooth density and thresholding once at the very end,
+rather than training the UNet to predict a hard step function throughout.
+90 epochs (`--reg 0.05`; the solidity/TV penalty made no measurable difference
+here, tested both ways). EMA weights.
+
+## Why continuous-density training
+Every prior retrain on this project (spinodoid data, a wider UNet, 64px, a
+downloaded dataset, and this same SIMP dataset trained on its *thresholded
+binary* images) hit the same wall: raw (unpostprocessed) samples fragment into
+many disconnected components regardless of how clean the training data is --
+see `memory` of this project's iteration history for the full account. The
+working theory was that thresholded-binary training forces the UNet to predict
+a sharp step function at every boundary, and diffusion noise near that
+threshold is what fragments into speckle. Training on the continuous density
+field instead confirmed it: mean raw-sample component count 9.4 (binary-SIMP)
+-> 1.52 (this model), periodic connectivity 54% -> 91.7%, matching/beating the
+original clip-art model's connectivity. It needed roughly 3x the epoch budget
+every other experiment on this track used (30) before the improvement showed up
+cleanly -- at 30 epochs the raw output was a noisy gray texture that thresholded
+into blurry blobs; at 90 it reproduces genuinely clean, connected lattice
+structures.
+
+## Graph interface
+Identical to v2's: `x [b,1,32,32]` f32, `t [b]` int64, `cond [b,4]` f32 =
+`[vf, stiff_low, stiff_med, stiff_high]`. Outputs `eps_c`, `eps_u`. Browser CFG:
+`eps = eps_u + w*(eps_c - eps_u)`, recommended `w = 3`. Same DDIM scheduler.
+
+## Verification
+- Per-step parity vs PyTorch: 5.7e-6 (cond) / 3.8e-6 (uncond).
+- Full 50-step DDIM loop (numpy scheduler + ONNX vs PyTorch, matched CPU RNG):
+  mean IoU 1.0000.
+- Opset 17, 8.06 MB.
+
+## vf calibration (ep90, guidance 3)
+CAL_REQUEST  = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7]
+CAL_ACHIEVED = [0.277, 0.324, 0.404, 0.597, 0.840, 0.954]
+Well-behaved (monotonic, usably-spaced) for requests 0.2-0.5, achieved
+~0.28-0.60. Above request 0.5 the response saturates fast toward fully solid
+(0.6->0.84, 0.7->0.95) -- a qualitatively different shape than v2's smoothly-
+compressed-but-monotonic-throughout curve, so treat 0.6/0.7 requests as "ask
+for high vf," not as finely controllable.
+
+## Measured controllability (ep90, guidance 3, homogenized)
+- vf tracking: see calibration table above.
+- stiffness: low E ~0.176 vs high E ~0.293 at vf 0.45 (about 1.7x separation,
+  somewhat less than v2's ~2x).
+- raw-sample connectivity (n=96 across vf 0.3-0.6 x stiff low/med/high): mean
+  1.52 components, mean largest-component-fraction 0.976, 91.7% periodically
+  connected, 95.8% single-piece-clean (largest-frac>=0.85) -- all measured with
+  NO postprocessing (no Solidify/SIMP-polish/guidance), for a fair comparison
+  against the numbers below.
+
+## Honest limits
+- Newer and less exercised than v2 -- shipped as an alternative "Geometry
+  style" option in the browser, not the default.
+- vf's reliable range (0.28-0.60) skews lower and is narrower at the top than
+  v2's (0.37-0.57); requests above ~0.5 collapse together.
+- Stiffness separation (1.7x) is somewhat weaker than v2's (2x).
+- Trained on only 5,000 cells for 90 epochs on a single dataset seed; whether
+  more epochs keep improving or start overfitting hasn't been checked.
+- Morphology reads as a connected organic lattice/web (rounded voids, smooth
+  boundaries) rather than the sharper strut/plate bracing the SIMP training
+  data itself contains -- a real, visually-confirmed characteristic of this
+  checkpoint, not a measurement artifact.
+
 # ONNX Export: ddpm_aux_ep120.onnx (auxetic specialist, vf + nu conditioning, EMA)
 
 Dedicated auxetic DDPM trained on 2,000 rotating-squares cells (rigid squares
