@@ -4,12 +4,17 @@ Same schema and U-Net backbone as v2 (below) -- `cond = [vf, stiff_low, stiff_me
 stiff_high]`, 4-dim -- but trained on a completely different data source: 5,000
 cells that are themselves the output of a real from-scratch density-based SIMP
 inverse-homogenization solver (`scripts/generate_simp_dataset.py`), not
-hand-drawn clip art. Trained with `DDPM_CONTINUOUS=1` (`ddpm2.py`) on the
-*continuous* density field each cell converged to, not its thresholded binary
-image -- diffusing a smooth density and thresholding once at the very end,
-rather than training the UNet to predict a hard step function throughout.
-90 epochs (`--reg 0.05`; the solidity/TV penalty made no measurable difference
-here, tested both ways). EMA weights.
+hand-drawn clip art, across a deliberately balanced spread of 6 extremal
+objectives (bulk 22%/shear 23%/auxetic 24%/anisotropic 12%/uniaxial_x 10%/
+uniaxial_y 9% of the training set -- see "Why a rebalanced dataset" below).
+Trained with `DDPM_CONTINUOUS=1` (`ddpm2.py`) on the *continuous* density
+field each cell converged to, not its thresholded binary image -- diffusing a
+smooth density and thresholding once at the very end, rather than training the
+UNet to predict a hard step function throughout. 90 epochs (`--reg 0.05`; the
+solidity/TV penalty made no measurable difference here, tested both ways). EMA
+weights. This is the second checkpoint shipped under this filename -- the
+first (see "Why a rebalanced dataset") is documented here for the trade-off
+it revealed, not because it's still in `model/`.
 
 ## Why continuous-density training
 Every prior retrain on this project (spinodoid data, a wider UNet, 64px, a
@@ -21,12 +26,40 @@ working theory was that thresholded-binary training forces the UNet to predict
 a sharp step function at every boundary, and diffusion noise near that
 threshold is what fragments into speckle. Training on the continuous density
 field instead confirmed it: mean raw-sample component count 9.4 (binary-SIMP)
--> 1.52 (this model), periodic connectivity 54% -> 91.7%, matching/beating the
-original clip-art model's connectivity. It needed roughly 3x the epoch budget
-every other experiment on this track used (30) before the improvement showed up
-cleanly -- at 30 epochs the raw output was a noisy gray texture that thresholded
-into blurry blobs; at 90 it reproduces genuinely clean, connected lattice
-structures.
+-> 1.5-1.7 (continuous), periodic connectivity 54% -> 81-92%, matching/beating
+the original clip-art model's connectivity. It needed roughly 3x the epoch
+budget every other experiment on this track used (30) before the improvement
+showed up cleanly -- at 30 epochs the raw output was a noisy gray texture that
+thresholded into blurry blobs; at 90 it reproduces genuinely clean, connected
+lattice structures. Pushing training further to 150 epochs was tried and
+**regressed** quality (components 1.52->3.26, connected 91.7%->79.2%) even
+though the MSE loss was still slowly falling -- the same "loss keeps dropping
+but conditioning/quality peaks mid-training then decays" lesson already hit
+twice elsewhere in this project (v2 peaked at epoch 25 not 29; the auxetic
+specialist peaked at epoch 120 of 240). Select checkpoints by a measured
+quality probe, never by the loss curve alone.
+
+## Why a rebalanced dataset
+The first 5,000-cell SIMP dataset sampled all 6 objectives with equal
+probability, but single-axis objectives (shear/uniaxial/anisotropic) legitimately
+disconnect their unconstrained direction more often (no incentive to stay
+connected there), so the ACCEPTED mix skewed hard: bulk/shear/auxetic ~93%,
+uniaxial/anisotropic ~7%. A model trained on that mix (first ddpm2_simp_ep90.onnx)
+measured mean 1.52 components / 91.7% connected / 95.8% clean -- the best raw
+connectivity of any checkpoint on this track -- but its output leaned toward
+one visual character (circular blobs/X-braces) rather than the fuller variety
+the SIMP solver can produce. `generate_simp_dataset.py` gained `OBJECTIVE_WEIGHTS`
+(oversampling the harder objectives ~2-5x, inverse to their observed accept
+rate) and stronger floor-weight coefficients in `_objective_grad` (uniaxial_x/y
+1.6x->3.2x, anisotropic 2.2x->3.2x) to keep more of them connected; attempts
+per cell raised 6->10. Net effect on a full regeneration: accepted mix moved to
+bulk 22%/shear 23%/auxetic 24%/anisotropic 12%/uniaxial_x 10%/uniaxial_y 9%.
+Retraining on this rebalanced set for the same 90 epochs gave mean 1.71
+components / 81.25% connected / 87.5% clean -- slightly worse on pure
+connectivity than the first checkpoint, but visibly more varied output
+(elongated/directional structures alongside the circular blobs). Shipped this
+version: a deliberate choice to prioritize the SIMP solver's actual geometric
+diversity over the single best connectivity score.
 
 ## Graph interface
 Identical to v2's: `x [b,1,32,32]` f32, `t [b]` int64, `cond [b,4]` f32 =
@@ -34,42 +67,50 @@ Identical to v2's: `x [b,1,32,32]` f32, `t [b]` int64, `cond [b,4]` f32 =
 `eps = eps_u + w*(eps_c - eps_u)`, recommended `w = 3`. Same DDIM scheduler.
 
 ## Verification
-- Per-step parity vs PyTorch: 5.7e-6 (cond) / 3.8e-6 (uncond).
+- Per-step parity vs PyTorch: 2.9e-6 (cond) / 2.9e-6 (uncond).
 - Full 50-step DDIM loop (numpy scheduler + ONNX vs PyTorch, matched CPU RNG):
   mean IoU 1.0000.
 - Opset 17, 8.06 MB.
+- End-to-end browser check (headless Playwright, no chromium-cli available so
+  a scratch `npm install playwright && npx playwright install chromium` was
+  used instead): both this model and the clip-art model reach "Done. N/N
+  connected." with zero console/page errors.
 
-## vf calibration (ep90, guidance 3)
+## vf calibration (ep90, guidance 3, rebalanced dataset)
 CAL_REQUEST  = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7]
-CAL_ACHIEVED = [0.277, 0.324, 0.404, 0.597, 0.840, 0.954]
+CAL_ACHIEVED = [0.298, 0.321, 0.388, 0.539, 0.766, 0.927]
 Well-behaved (monotonic, usably-spaced) for requests 0.2-0.5, achieved
-~0.28-0.60. Above request 0.5 the response saturates fast toward fully solid
-(0.6->0.84, 0.7->0.95) -- a qualitatively different shape than v2's smoothly-
+~0.30-0.54. Above request 0.5 the response saturates fast toward fully solid
+(0.6->0.77, 0.7->0.93) -- a qualitatively different shape than v2's smoothly-
 compressed-but-monotonic-throughout curve, so treat 0.6/0.7 requests as "ask
 for high vf," not as finely controllable.
 
-## Measured controllability (ep90, guidance 3, homogenized)
+## Measured controllability (ep90, guidance 3, homogenized, rebalanced dataset)
 - vf tracking: see calibration table above.
-- stiffness: low E ~0.176 vs high E ~0.293 at vf 0.45 (about 1.7x separation,
-  somewhat less than v2's ~2x).
+- stiffness: low E ~0.158, medium ~0.167, high ~0.263 at vf 0.45 -- about 1.7x
+  low-to-high separation (somewhat less than v2's ~2x), but medium sits close
+  to low rather than evenly between the two.
 - raw-sample connectivity (n=96 across vf 0.3-0.6 x stiff low/med/high): mean
-  1.52 components, mean largest-component-fraction 0.976, 91.7% periodically
-  connected, 95.8% single-piece-clean (largest-frac>=0.85) -- all measured with
-  NO postprocessing (no Solidify/SIMP-polish/guidance), for a fair comparison
-  against the numbers below.
+  1.71 components, mean largest-component-fraction 0.941, 81.25% periodically
+  connected, 87.5% single-piece-clean (largest-frac>=0.85) -- all measured with
+  NO postprocessing (no Solidify/SIMP-polish/guidance).
 
 ## Honest limits
 - Newer and less exercised than v2 -- shipped as an alternative "Geometry
   style" option in the browser, not the default.
-- vf's reliable range (0.28-0.60) skews lower and is narrower at the top than
-  v2's (0.37-0.57); requests above ~0.5 collapse together.
-- Stiffness separation (1.7x) is somewhat weaker than v2's (2x).
-- Trained on only 5,000 cells for 90 epochs on a single dataset seed; whether
-  more epochs keep improving or start overfitting hasn't been checked.
+- vf's reliable range (0.30-0.54) skews lower and is narrower than v2's
+  (0.37-0.57); requests above ~0.5 collapse together.
+- Stiffness separation (1.7x) is somewhat weaker than v2's (2x), and the
+  medium bucket is weakly differentiated from low.
+- Trained on only 5,000 cells for 90 epochs on a single dataset seed. 90
+  epochs is a measured peak, not a floor -- more training regressed quality
+  (see above), so don't assume further training on a similar dataset helps
+  without re-measuring.
 - Morphology reads as a connected organic lattice/web (rounded voids, smooth
-  boundaries) rather than the sharper strut/plate bracing the SIMP training
-  data itself contains -- a real, visually-confirmed characteristic of this
-  checkpoint, not a measurement artifact.
+  boundaries, some elongated/directional features) rather than the sharper
+  strut/plate bracing the SIMP training data itself contains -- a real,
+  visually-confirmed characteristic of this checkpoint, not a measurement
+  artifact.
 
 # ONNX Export: ddpm_aux_ep120.onnx (auxetic specialist, vf + nu conditioning, EMA)
 

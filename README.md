@@ -87,13 +87,16 @@ unavailable it falls back to WASM, which is slower but works.
   they are close approximations of the full-resolution solver, not exact.
 - **Geometry style:** a second, experimental standard-schema model
   (`ddpm2_simp_ep90.onnx`) trained on real from-scratch SIMP topology-
-  optimization output — continuous density fields, not hand-drawn clip art —
-  is selectable alongside the default. Its raw (unpostprocessed) output
-  measures far more connected than the clip-art model's own raw output (91.7%
-  vs the clip-art model's baseline). vf control is reliable for requests
-  0.2–0.5 (achieved ≈0.28–0.60) and saturates above that; stiffness separates
-  low vs high by about 1.7×. Newer and less exercised than the default model —
-  see `model/EXPORT_NOTES.md` for the full writeup.
+  optimization output across a balanced spread of extremal objectives
+  (bulk/shear/uniaxial/anisotropic/auxetic) — continuous density fields, not
+  hand-drawn clip art — is selectable alongside the default. Its raw
+  (unpostprocessed) output measures far more connected than the clip-art
+  model's own raw output (81% periodically connected, 87% single-piece-clean).
+  vf control is reliable for requests 0.2–0.5 (achieved ≈0.30–0.54) and
+  saturates above that; stiffness separates low vs high by about 1.7×. Newer
+  and less exercised than the default model — see `model/EXPORT_NOTES.md` for
+  the full writeup, including the diversity-vs-connectivity trade-off behind
+  this version.
 
 ## Models
 
@@ -118,7 +121,7 @@ each):
 - All three graphs: inputs `x [b,1,32,32]` f32, `t [b]` int64, `cond` f32;
   outputs `eps_c`, `eps_u`. The browser does classifier-free guidance
   `eps = eps_u + w·(eps_c − eps_u)`, default w = 3. All exports verified
-  bit-consistent with PyTorch (per-step ~3–6e-6; full 50-step loop IoU 1.0000
+  bit-consistent with PyTorch (per-step ~1–5e-6; full 50-step loop IoU 1.0000
   with matched RNG). Details in `model/EXPORT_NOTES.md`.
 - The in-browser evaluator now homogenizes at the native 32×32 grid (the old
   32→24 downsample distorted thin features such as the specialist's hinges).

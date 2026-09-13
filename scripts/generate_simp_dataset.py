@@ -49,6 +49,14 @@ from scipy.sparse.linalg import splu
 import metrics
 
 OBJECTIVES = ["bulk", "shear", "uniaxial_x", "uniaxial_y", "anisotropic", "auxetic"]
+# single-axis objectives (shear/uniaxial/anisotropic) legitimately disconnect
+# their unconstrained direction more often (see _objective_grad's floor
+# comment), so a 5000-cell uniform-probability run measured ~93% of accepted
+# cells landing in bulk/shear/auxetic and only ~7% in uniaxial/anisotropic.
+# Oversample the harder families roughly in proportion to their observed
+# accept-rate deficit so the FINAL accepted mix is closer to even.
+OBJECTIVE_WEIGHTS = {"bulk": 1.0, "shear": 1.3, "auxetic": 1.3,
+                      "uniaxial_x": 2.0, "uniaxial_y": 2.0, "anisotropic": 5.0}
 
 _G = {}   # per-process globals, populated by _pool_init
 
@@ -167,11 +175,11 @@ def _objective_grad(objective, beta, aniso_sign, scale, dscale, E, floor=0.25):
     if objective == "shear":
         return -dscale * E22 / nel + floor * dBulk
     if objective == "uniaxial_x":
-        return -dscale * E00 / nel + 1.6 * floor * dBulk
+        return -dscale * E00 / nel + 3.2 * floor * dBulk
     if objective == "uniaxial_y":
-        return -dscale * E11 / nel + 1.6 * floor * dBulk
+        return -dscale * E11 / nel + 3.2 * floor * dBulk
     if objective == "anisotropic":
-        return -aniso_sign * dscale * (E00 - E11) / nel + 2.2 * floor * dBulk
+        return -aniso_sign * dscale * (E00 - E11) / nel + 3.2 * floor * dBulk
     if objective == "auxetic":
         return dscale * (E01 - beta * (E00 + E11)) / nel
     raise ValueError(objective)
@@ -288,12 +296,16 @@ def optimize_cell(vf, objective, beta, aniso_sign, seed, iters=150,
     return solid.reshape(m, m), xphys_u8.reshape(m, m)
 
 
+_OBJ_P = np.array([OBJECTIVE_WEIGHTS[o] for o in OBJECTIVES])
+_OBJ_P = _OBJ_P / _OBJ_P.sum()
+
+
 def make_cell(args):
     idx, rmin, iters, seed_base, continuous = args
     rng = np.random.default_rng(seed_base + idx)
-    for attempt in range(6):
+    for attempt in range(10):
         vf = float(rng.uniform(0.25, 0.65))
-        objective = OBJECTIVES[int(rng.integers(0, len(OBJECTIVES)))]
+        objective = OBJECTIVES[int(rng.choice(len(OBJECTIVES), p=_OBJ_P))]
         beta = float(rng.uniform(0.3, 1.0)) if objective == "auxetic" else 0.0
         aniso_sign = float(rng.choice([-1.0, 1.0])) if objective == "anisotropic" else 1.0
         seed = seed_base * 1_000_003 + idx * 97 + attempt

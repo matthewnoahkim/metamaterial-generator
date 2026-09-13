@@ -104,7 +104,7 @@ canvas{image-rendering:pixelated;border:1px solid #000}
 <h3>How it works</h3>
 <p>The ONNX graph is the denoiser; the DDIM loop, classifier-free guidance, and the evaluator all run in JavaScript.</p>
 <p>Volume-fraction control is calibrated and reliable in roughly 0.37–0.57. Stiffness conditioning separates low vs high by about 2&times;.</p>
-<p><b>Geometry style: SIMP-optimized (experimental)</b> switches to a second standard-schema model trained on real from-scratch SIMP topology-optimization output (not hand-drawn clip art), diffusing a continuous density field rather than a thresholded binary image. Raw, unpostprocessed samples measure far cleaner than the clip-art model's own raw output on this project's connectivity metrics — see <a href="model/EXPORT_NOTES.md">EXPORT_NOTES.md</a> for the full numbers. vf control is well-behaved for requests 0.2–0.5 (achieved ≈0.28–0.60) and saturates toward fully-solid above that; stiffness separates low vs high by about 1.7&times;. Newer and less battle-tested than the clip-art model — worth trying, not yet the default.</p>
+<p><b>Geometry style: SIMP-optimized (experimental)</b> switches to a second standard-schema model trained on real from-scratch SIMP topology-optimization output (not hand-drawn clip art) across a deliberately balanced spread of extremal objectives (bulk, shear, uniaxial, anisotropic, auxetic — the periodic-cell analogue of varying loads/BCs), diffusing a continuous density field rather than a thresholded binary image. Raw, unpostprocessed samples measure far cleaner than the clip-art model's own raw output on this project's connectivity metrics, with visibly more shape variety than an earlier, connectivity-only-optimized version of this model — see <a href="model/EXPORT_NOTES.md">EXPORT_NOTES.md</a> for the full numbers and the diversity/connectivity trade-off behind that choice. vf control is well-behaved for requests 0.2–0.5 (achieved ≈0.30–0.54) and saturates toward fully-solid above that; stiffness separates low vs high by about 1.7&times; (the medium bucket sits close to low rather than evenly between). Newer and less battle-tested than the clip-art model — worth trying, not yet the default.</p>
 <p><b>Solidify</b> removes tiny floating specks and fills lone pinholes after sampling, so cells read as solid shapes rather than scattered noise; ranking then favours connected, few-piece designs. Every number shown is re-measured on the cleaned cell.</p>
 <p><b>Optimize stiffness (SIMP)</b> refines each sample with a few iterations of inverse-homogenization topology optimization — density-filtered for a minimum length scale. This is the "generate-then-optimize" idea: diffusion proposes, topology optimization polishes into a clean, connected, mechanically optimal shape (Sigmund 1994; Andreassen&nbsp;et&nbsp;al.&nbsp;2011). In standard mode it maximizes bulk modulus; in <b>auxetic</b> mode it minimizes C<sub>1122</sub>&nbsp;&minus;&nbsp;&beta;(C<sub>1111</sub>+C<sub>2222</sub>) with enforced symmetry (Sigmund&nbsp;1995) and is kept only if it actually lowers the measured Poisson's ratio — so it can deepen auxeticity but never harm it (a short polish can't create re-entrant geometry from scratch).</p>
 <p><b>Physics guidance</b> folds the same objective <i>into</i> denoising instead of after it (TopoDiff-style; Mazé&nbsp;&amp;&nbsp;Ahmed&nbsp;2023): over the last few DDIM steps the clean-cell estimate is nudged along the stiffness (or, in auxetic mode, the negative-Poisson) gradient — one FE solve per cell per step, volume-preserved. Unlike the post-hoc polish it keeps the batch diverse, but it is slower.</p>
@@ -495,12 +495,13 @@ const abar=(()=>{const a=new Float64Array(T_STEPS);let c=1;for(let i=0;i<T_STEPS
 
 // vf calibration: request -> achieved, per model. Invert to hit a target.
 // std: epoch 25, guidance 3 (clip-art data). simpc: ddpm2_simp_ep90, guidance
-// 3 (real-SIMP data, continuous-density trained) -- well-behaved 0.2-0.5
-// request, then saturates fast toward fully-solid above that (0.6->0.84,
-// 0.7->0.95), unlike std's smoothly-compressed-but-monotonic full range.
+// 3 (real-SIMP data, continuous-density trained, rebalanced objective mix) --
+// well-behaved 0.2-0.5 request, then saturates fast toward fully-solid above
+// that (0.6->0.77, 0.7->0.93), unlike std's smoothly-compressed-but-monotonic
+// full range.
 const CAL_TABLES={
   std:  {req:[0.2,0.3,0.4,0.5,0.6,0.7], ach:[0.367,0.400,0.442,0.488,0.529,0.567]},
-  simpc:{req:[0.2,0.3,0.4,0.5,0.6,0.7], ach:[0.2773,0.3242,0.4040,0.5972,0.8404,0.9536]},
+  simpc:{req:[0.2,0.3,0.4,0.5,0.6,0.7], ach:[0.2977,0.3214,0.3878,0.5385,0.7663,0.9274]},
 };
 function vfRequestFor(targetAchieved,model="std"){
   const {req,ach}=CAL_TABLES[model];
