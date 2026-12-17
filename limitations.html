@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Limitations — Metamaterial Generator</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<header class="md-header">
+    <div class="md-grid md-header__inner">
+        <span class="md-header__title">Metamaterial Generator</span>
+        <ul class="md-header__nav">
+            <li><a href="overview.html">Overview</a></li>
+            <li><a href="model.html">Model</a></li>
+            <li><a href="evaluator.html">Evaluator</a></li>
+            <li><a href="refinement.html">Refinement</a></li>
+            <li><a href="benchmark.html">Benchmark</a></li>
+            <li><a href="auxetic.html">Auxetic</a></li>
+            <li><a href="limitations.html" aria-current="page">Limitations</a></li>
+        </ul>
+        <a class="md-header__sim" href="index.html">Generator</a>
+    </div>
+</header>
+<div class="md-container">
+    <div class="md-grid md-main">
+        <aside class="md-sidebar">
+            <nav class="md-toc">
+                <a class="md-toc__title" href="#">Limitations</a>
+                <ul>
+                <li><a href="#scope">Scope</a></li>
+                <li><a href="#conditioning">Conditioning</a></li>
+                <li><a href="#statistics">Statistics</a></li>
+                <li><a href="#manufacturability">Manufacturability</a></li>
+                <li><a href="#conclusions">Conclusions</a></li>
+                </ul>
+            </nav>
+        </aside>
+        <article class="md-content">
+<h1>Limitations</h1>
+    <p class="lead">The results are computational, two-dimensional and low-resolution, and the stiffness benchmark turned out to have simple near-optimal answers.</p>
+
+    <h2 id="scope">Scope</h2>
+    <ul>
+        <li>All designs were 2D, binary and 32 &times; 32, with linear elasticity and plane stress, so solves were cheap and fewer calls saved little time. The key next step is a benchmark at 64 &times; 64 and in 3D, although early higher-resolution samples were of low quality.</li>
+        <li>The prior was trained only on simple procedural geometries, and could improve by training on optimized cells.</li>
+        <li>Guidance and SIMP optimize one property at a time, so combined targets (for example stiffness <em>and</em> &nu;) cannot be requested.</li>
+        <li>The bulk-modulus benchmark has simple near-optimal solutions, so an objective without a known simple optimum would be a stronger test of the learned prior.</li>
+    </ul>
+
+    <h2 id="conditioning">Conditioning</h2>
+    <ul>
+        <li>The &lsquo;medium stiffness&rsquo; class does not work.</li>
+        <li>Only volume fractions of about 0.37 to 0.57 can be reached. Conditioning on a continuous stiffness target may fix both.</li>
+    </ul>
+
+    <h2 id="statistics">Statistics</h2>
+    <ul>
+        <li>The cold-start schedule sweep used one set of 48 cells, although the chosen schedule was then checked on all 240.</li>
+        <li>All results came from one trained model, so variation between training runs was not measured.</li>
+        <li>Model selection used the same volume-fraction range as the evaluation, with different seeds.</li>
+    </ul>
+
+    <h2 id="manufacturability">Manufacturability</h2>
+    <p>Connectivity and piece counts are only grid-level proxies for manufacturability. No minimum feature size was enforced, stress concentrations were not analyzed, and no samples were printed. Printing stiff and auxetic cells and testing them in tension and compression would be the natural next step, and the first physical experiment in this project.</p>
+
+    <h2 id="conclusions">Conclusions</h2>
+    <ul>
+        <li>A learned prior greatly reduces the number of solves compared with optimizing from scratch, but the size of the saving depends heavily on how well the baseline is tuned (about 3&times; to 14&times;).</li>
+        <li>For this stiffness objective, a simple lattice is an even better starting point, so the prior&rsquo;s real advantage is producing many distinct, near-optimal cells quickly. That suits interactive design tools and graded parts that need thousands of different cells.</li>
+        <li>Generative design methods should be compared against tuned and simple baselines, since weak baselines can overstate their benefit. Pairing each design with a volume-matched cold start, counting all solves, varying the baseline and including simple initializations is a protocol that applies to any generate-then-refine method.</li>
+    </ul>
+    <p>The full study, figures and references are in the <a href="paper.pdf">paper (PDF)</a>.</p>
+        </article>
+    </div>
+</div>
+<footer class="md-footer">
+    <div class="md-grid">
+        Paper: <a href="paper.pdf">Physics-Guided Generative Design of Metamaterial Unit Cells</a> (PDF)
+        &middot; Matthew Kim, 2026
+    </div>
+</footer>
+</body>
+</html>

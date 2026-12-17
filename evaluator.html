@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Evaluator — Metamaterial Generator</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<header class="md-header">
+    <div class="md-grid md-header__inner">
+        <span class="md-header__title">Metamaterial Generator</span>
+        <ul class="md-header__nav">
+            <li><a href="overview.html">Overview</a></li>
+            <li><a href="model.html">Model</a></li>
+            <li><a href="evaluator.html" aria-current="page">Evaluator</a></li>
+            <li><a href="refinement.html">Refinement</a></li>
+            <li><a href="benchmark.html">Benchmark</a></li>
+            <li><a href="auxetic.html">Auxetic</a></li>
+            <li><a href="limitations.html">Limitations</a></li>
+        </ul>
+        <a class="md-header__sim" href="index.html">Generator</a>
+    </div>
+</header>
+<div class="md-container">
+    <div class="md-grid md-main">
+        <aside class="md-sidebar">
+            <nav class="md-toc">
+                <a class="md-toc__title" href="#">Evaluator</a>
+                <ul>
+                <li><a href="#homogenization">Homogenization</a></li>
+                <li><a href="#effective-properties">Effective properties</a></li>
+                <li><a href="#hashin-shtrikman-bound">Hashin&ndash;Shtrikman bound</a></li>
+                <li><a href="#verification">Verification</a></li>
+                </ul>
+            </nav>
+        </aside>
+        <article class="md-content">
+<h1>Evaluator</h1>
+    <p class="lead">One periodic finite-element homogenization solver scores every design, supplies the gradients for guidance and SIMP, and is checked against an independent code.</p>
+
+    <h2 id="homogenization">Homogenization</h2>
+    <p>The solver computes how stiff a large sheet tiled from one cell is, and how its width changes when stretched. It uses a plane-stress model with one 4-node bilinear element per pixel:</p>
+    <ul>
+        <li>Solid: modulus 1, Poisson&rsquo;s ratio 0.3. Void: softened to 10<sup>&minus;3</sup> of the solid modulus.</li>
+        <li>An average strain is applied, and the edges deform periodically so neighbouring cells still fit together.</li>
+        <li>Each <b>evaluator call</b> assembles and factorizes the stiffness matrix once, then solves three unit-strain load cases (stretch in <i>x</i>, stretch in <i>y</i>, shear), which give the homogenized stiffness matrix <b>C</b>.</li>
+    </ul>
+
+    <h2 id="effective-properties">Effective properties</h2>
+    <div class="eq"><span><i>E</i> = &frac12;(<i>E<sub>x</sub></i> + <i>E<sub>y</sub></i>),&nbsp;&nbsp; <i>&nu;</i> = &minus;<i>S</i><sub>12</sub> / <i>S</i><sub>11</sub>,&nbsp;&nbsp; <i>K</i> = &frac14;(<i>C</i><sub>1111</sub> + <i>C</i><sub>2222</sub> + 2<i>C</i><sub>1122</sub>)</span><span class="num">(2)</span></div>
+    <p><b>S</b> is the inverse of the 2 &times; 2 block of normal components of <b>C</b>, so <i>E<sub>x</sub></i> = 1/<i>S</i><sub>11</sub> and <i>E<sub>y</sub></i> = 1/<i>S</i><sub>22</sub> are measured with the shear strain held at zero, as in the browser solver.</p>
+    <table>
+        <thead><tr><th>Quantity</th><th>Meaning</th><th>Used for</th></tr></thead>
+        <tbody>
+            <tr><td><i>E</i></td><td>Average directional Young&rsquo;s modulus</td><td>The benchmark, and the number shown in the Generator</td></tr>
+            <tr><td><i>&nu;</i></td><td>Poisson&rsquo;s ratio (negative = auxetic)</td><td>Auxetic design</td></tr>
+            <tr><td><i>K</i></td><td>Bulk modulus: stiffness under equal biaxial stretch</td><td>The objective that SIMP and physics guidance maximize</td></tr>
+        </tbody>
+    </table>
+    <p>Refinement maximizes <i>K</i> because it is a single scalar with a known upper bound, while <i>E</i> is what a designer would usually specify. The <a href="benchmark.html">Benchmark</a> reports both.</p>
+
+    <h2 id="hashin-shtrikman-bound">Hashin&ndash;Shtrikman bound</h2>
+    <p><i>K</i>/<i>K</i><sub>HS</sub> divides the bulk modulus by the two-dimensional Hashin&ndash;Shtrikman upper bound (Hashin &amp; Shtrikman 1963) at the cell&rsquo;s volume fraction. It equals 1 for the stiffest physically possible arrangement. In plane stress, the solid has bulk and shear moduli</p>
+    <div class="eq"><span><i>&kappa;<sub>s</sub></i> = <i>E<sub>s</sub></i> / [2(1 &minus; <i>&nu;<sub>s</sub></i>)],&nbsp;&nbsp; <i>&mu;<sub>s</sub></i> = <i>E<sub>s</sub></i> / [2(1 + <i>&nu;<sub>s</sub></i>)],&nbsp;&nbsp; <i>K</i><sub>HS</sub> = <i>f &kappa;<sub>s</sub> &mu;<sub>s</sub></i> / [(1 &minus; <i>f</i>)<i>&kappa;<sub>s</sub></i> + <i>&mu;<sub>s</sub></i>]</span></div>
+    <p>for solid fraction <i>f</i>. Because <i>K</i> is the energy density under equal biaxial strain, the bound also applies to anisotropic cells. The void is treated as empty, although its softened stiffness raises the bound by about 0.5%. No final design exceeded the bound (the highest ratio was 0.99).</p>
+
+    <h2 id="verification">Verification</h2>
+    <p>Since guidance, SIMP and scoring all use the same solver, an error in it could bias every result. A second homogenization code was written with no shared code: it integrates each element with 2 &times; 2 Gauss quadrature, computes <b>C</b> from the volume-averaged stress, and can divide each pixel into 2 &times; 2 elements.</p>
+    <ul>
+        <li>The primary solver reproduces the solid cell exactly (<i>E</i> = 1.000, &nu; = 0.300). The independent solver does too, and matches a 50% laminate to within 0.04%.</li>
+        <li>On 120 cells from the study, the two differed by a median of 1.1% (raw samples), 0.9% (guided pipeline) and 2.2% (150-iteration cold starts).</li>
+        <li>The gap comes from one convention. The primary solver holds shear strain at zero (2 &times; 2 block), the independent one inverts the full 3 &times; 3 matrix. With the same convention they agree to within 0.01&ndash;0.02%.</li>
+        <li>The convention slightly overstates <i>E</i> for cells with normal&ndash;shear coupling, which is larger for cold starts (median <i>C</i><sub>1112</sub>/<i>C</i><sub>1111</sub> = 0.07) than for pipeline outputs (0.03), so it slightly favors the cold start.</li>
+    </ul>
+    <table>
+        <thead><tr><th>Headline unguided comparison</th><th>Ratio at 9 calls</th><th>Ratio at 15 calls</th><th>Cells &ge; reference</th></tr></thead>
+        <tbody>
+            <tr><td>Independent solver, full inverse</td><td>1.00</td><td>1.04</td><td>133 / 240</td></tr>
+            <tr><td>Same, mesh refined two-fold</td><td>0.99</td><td>1.03</td><td>130 / 240</td></tr>
+        </tbody>
+    </table>
+    <p>Doubling the mesh lowered <i>E</i> by similar amounts for the guided pipeline (4.1%) and its cold starts (3.9%), so the comparisons are robust to solver details and mesh size.</p>
+        </article>
+    </div>
+</div>
+<footer class="md-footer">
+    <div class="md-grid">
+        Paper: <a href="paper.pdf">Physics-Guided Generative Design of Metamaterial Unit Cells</a> (PDF)
+        &middot; Matthew Kim, 2026
+    </div>
+</footer>
+</body>
+</html>

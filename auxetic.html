@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Auxetic — Metamaterial Generator</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<header class="md-header">
+    <div class="md-grid md-header__inner">
+        <span class="md-header__title">Metamaterial Generator</span>
+        <ul class="md-header__nav">
+            <li><a href="overview.html">Overview</a></li>
+            <li><a href="model.html">Model</a></li>
+            <li><a href="evaluator.html">Evaluator</a></li>
+            <li><a href="refinement.html">Refinement</a></li>
+            <li><a href="benchmark.html">Benchmark</a></li>
+            <li><a href="auxetic.html" aria-current="page">Auxetic</a></li>
+            <li><a href="limitations.html">Limitations</a></li>
+        </ul>
+        <a class="md-header__sim" href="index.html">Generator</a>
+    </div>
+</header>
+<div class="md-container">
+    <div class="md-grid md-main">
+        <aside class="md-sidebar">
+            <nav class="md-toc">
+                <a class="md-toc__title" href="#">Auxetic</a>
+                <ul>
+                <li><a href="#raw-samples">Raw samples</a></li>
+                <li><a href="#auxetic-objective">Auxetic objective</a></li>
+                <li><a href="#a-weighting-error">A weighting error</a></li>
+                <li><a href="#stiffness-trade-off">Stiffness trade-off</a></li>
+                <li><a href="#deployed-setting">Deployed setting</a></li>
+                <li><a href="#scale-free-objective">Scale-free objective</a></li>
+                </ul>
+            </nav>
+        </aside>
+        <article class="md-content">
+<h1>Auxetic</h1>
+    <p class="lead">A specialist diffusion model proposes rotating-squares cells, and a short SIMP refinement makes them reliably auxetic, with a single weight that trades auxeticity for stiffness.</p>
+
+    <h2 id="raw-samples">Raw samples</h2>
+    <p>The auxetic specialist learned the rotating-squares geometry, but its raw samples are only weakly auxetic. Across 48 cells from 3 sample seeds, the median &nu; was &minus;0.025 and only 54% had &nu; &lt; 0. The hinges between squares often fail, and only 21% of raw samples had a component spanning both periodic directions, so optimization is needed.</p>
+
+    <h2 id="auxetic-objective">Auxetic objective</h2>
+    <p>SIMP minimizes the coupling stiffness relative to the axial stiffnesses (Sigmund 1995), with a weight &beta; on stiffness retention (unrelated to the Heaviside &beta; of the cold start), a filter radius of 1.5 pixels and four-fold mirror symmetry:</p>
+    <div class="eq"><span>minimize&nbsp;&nbsp; <i>J</i><sub>lin</sub> = <i>C</i><sub>1122</sub> &minus; <i>&beta;</i> &middot; (<i>C</i><sub>1111</sub> + <i>C</i><sub>2222</sub>)</span><span class="num">(3)</span></div>
+    <p>To test whether the problem below comes from the two terms having different scales, a dimensionless version was also tried:</p>
+    <div class="eq"><span>minimize&nbsp;&nbsp; <i>J</i><sub>norm</sub> = <i>C</i><sub>1122</sub> / <i>C&#772;</i> &minus; <i>&beta;</i> &middot; ln <i>C&#772;</i>,&nbsp;&nbsp; <i>C&#772;</i> = &frac12;(<i>C</i><sub>1111</sub> + <i>C</i><sub>2222</sub>)</span><span class="num">(4)</span></div>
+
+    <h2 id="a-weighting-error">A weighting error</h2>
+    <p>With &beta; = 0.5, the cells became <em>non</em>-auxetic (median &nu; = +0.12 after 30 iterations), so the keep-if-better rule discarded every result.</p>
+    <p>The gradients were not at fault: they matched central finite differences to a relative error of 5 &times; 10<sup>&minus;8</sup> at every &beta; tested (0, 0.1, 0.2, 0.3, 0.5), and 7 &times; 10<sup>&minus;8</sup> for the scale-free objective. The problem was the weighting. The stiffness term grows much faster than the coupling term, and above some &beta; it dominates, making cells stiffer and less auxetic. A finite-difference check cannot catch this, because it only confirms that the optimizer correctly follows the objective it was given.</p>
+    <ul>
+        <li><b>&beta; = 0</b>: SIMP rebuilds the thin hinges and the stretched cell widens strongly (&nu; = &minus;0.65 in the example cell).</li>
+        <li><b>&beta; = 0.3</b>: the hinges thicken into a stiffer grid that widens less.</li>
+        <li><b>&beta; = 0.5</b>: the cell becomes a plain grid and narrows when stretched.</li>
+    </ul>
+
+    <h2 id="stiffness-trade-off">Stiffness trade-off</h2>
+    <figure class="fig fig-narrow">
+<svg viewBox="0 0 560 280" role="img" aria-label="Median Poisson ratio against stiffness weight"><rect x="80" y="30.0" width="430" height="42.2" fill="#eef1e5"/><text x="88" y="46.0" class="t-xs" fill="#5f6650">not auxetic (ν &gt; 0)</text><line x1="80" y1="30.0" x2="510" y2="30.0" stroke="#e1e5d6"/><text x="72" y="34.0" text-anchor="end" class="t-xs">+0.2</text><line x1="80" y1="72.2" x2="510" y2="72.2" stroke="#9aa08c"/><text x="72" y="76.2" text-anchor="end" class="t-xs">+0.0</text><line x1="80" y1="114.4" x2="510" y2="114.4" stroke="#e1e5d6"/><text x="72" y="118.4" text-anchor="end" class="t-xs">-0.2</text><line x1="80" y1="156.7" x2="510" y2="156.7" stroke="#e1e5d6"/><text x="72" y="160.7" text-anchor="end" class="t-xs">-0.4</text><line x1="80" y1="198.9" x2="510" y2="198.9" stroke="#e1e5d6"/><text x="72" y="202.9" text-anchor="end" class="t-xs">-0.6</text><text x="80.0" y="242" text-anchor="middle" class="t-xs">0</text><text x="166.0" y="242" text-anchor="middle" class="t-xs">0.1</text><text x="252.0" y="242" text-anchor="middle" class="t-xs">0.2</text><text x="338.0" y="242" text-anchor="middle" class="t-xs">0.3</text><text x="424.0" y="242" text-anchor="middle" class="t-xs">0.4</text><text x="510.0" y="242" text-anchor="middle" class="t-xs">0.5</text><path d="M 80.0 198.9 L 166.0 175.7 L 252.0 152.4 L 338.0 108.1 L 510.0 46.9" fill="none" stroke="#4a5d23" stroke-width="2.5"/><g class="bar"><title>β = 0: median ν = -0.60</title><circle cx="80.0" cy="198.9" r="5" fill="#4a5d23"/></g><text x="89.0" y="214.9" class="t-xs">-0.60</text><g class="bar"><title>β = 0.1: median ν = -0.49</title><circle cx="166.0" cy="175.7" r="5" fill="#4a5d23"/></g><text x="175.0" y="191.7" class="t-xs">-0.49</text><g class="bar"><title>β = 0.2: median ν = -0.38</title><circle cx="252.0" cy="152.4" r="5" fill="#4a5d23"/></g><text x="261.0" y="168.4" class="t-xs">-0.38</text><g class="bar"><title>β = 0.3: median ν = -0.17</title><circle cx="338.0" cy="108.1" r="5" fill="#4a5d23"/></g><text x="347.0" y="124.1" class="t-xs">-0.17</text><g class="bar"><title>β = 0.5: median ν = +0.12</title><circle cx="510.0" cy="46.9" r="5" fill="#4a5d23"/></g><text x="519.0" y="62.9" class="t-xs">+0.12</text><text x="295" y="266" text-anchor="middle" class="t-s">Stiffness-retention weight β</text><text x="22" y="130" text-anchor="middle" class="t-s" transform="rotate(-90 22 130)">Median ν</text></svg>
+<figcaption>Median Poisson&rsquo;s ratio of 48 cells (3 seeds) after 30 SIMP iterations with the linear objective, against the stiffness weight &beta;. Over the same range, median stiffness rises from 0.10 to 0.34. Hover a point for its value.</figcaption>
+</figure>
+    <p>The change across all 48 cells is smooth, so the sweep gives a set of operating points rather than one answer:</p>
+    <ul>
+        <li><b>&beta; = 0</b>: the strongest auxetic response (&nu; &asymp; &minus;0.6) at the lowest stiffness, for uses that value lateral expansion over stiffness, such as some impact liners.</li>
+        <li><b>&beta; = 0.3</b>: more than double the stiffness with a moderate &nu; &asymp; &minus;0.17, for uses that also need stiffness, such as some stent designs.</li>
+    </ul>
+    <p>Neither application was tested here.</p>
+
+    <h2 id="deployed-setting">Deployed setting</h2>
+    <p>The Generator uses &beta; = 0 with 6 iterations and keeps a result only if it lowers &nu; and the cell stays connected (8 evaluations, including the two scoring evaluations). It produced auxetic cells spanning both periodic directions in all 48 cases, with median &nu; = &minus;0.57 (all at or below &minus;0.45) and median stiffness 0.11.</p>
+
+    <h2 id="scale-free-objective">Scale-free objective</h2>
+    <p>The dimensionless objective removed the sign change: cells were auxetic at every &beta; (&nu; from &minus;0.61 to &minus;0.74). But stiffness stayed between 0.06 and 0.10 whatever &beta; was, so the controllable trade-off was lost. The linear objective was kept, with &beta; chosen from the sweep. The broader lesson: a correct gradient does not guarantee a correct objective, so multi-term weights should be swept before use.</p>
+        </article>
+    </div>
+</div>
+<footer class="md-footer">
+    <div class="md-grid">
+        Paper: <a href="paper.pdf">Physics-Guided Generative Design of Metamaterial Unit Cells</a> (PDF)
+        &middot; Matthew Kim, 2026
+    </div>
+</footer>
+</body>
+</html>

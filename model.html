@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Model — Metamaterial Generator</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<header class="md-header">
+    <div class="md-grid md-header__inner">
+        <span class="md-header__title">Metamaterial Generator</span>
+        <ul class="md-header__nav">
+            <li><a href="overview.html">Overview</a></li>
+            <li><a href="model.html" aria-current="page">Model</a></li>
+            <li><a href="evaluator.html">Evaluator</a></li>
+            <li><a href="refinement.html">Refinement</a></li>
+            <li><a href="benchmark.html">Benchmark</a></li>
+            <li><a href="auxetic.html">Auxetic</a></li>
+            <li><a href="limitations.html">Limitations</a></li>
+        </ul>
+        <a class="md-header__sim" href="index.html">Generator</a>
+    </div>
+</header>
+<div class="md-container">
+    <div class="md-grid md-main">
+        <aside class="md-sidebar">
+            <nav class="md-toc">
+                <a class="md-toc__title" href="#">Model</a>
+                <ul>
+                <li><a href="#datasets">Datasets</a></li>
+                <li><a href="#architecture">Architecture</a></li>
+                <li><a href="#sampling">Sampling</a></li>
+                <li><a href="#conditioning">Conditioning</a></li>
+                <li><a href="#conditioning-accuracy">Conditioning accuracy</a></li>
+                <li><a href="#novelty">Novelty</a></li>
+                </ul>
+            </nav>
+        </aside>
+        <article class="md-content">
+<h1>Model</h1>
+    <p class="lead">A 2-million-parameter U-Net, trained as a denoising diffusion model on 32 &times; 32 periodic cells, turns random noise into a candidate cell for a requested volume fraction and stiffness class.</p>
+
+    <h2 id="datasets">Datasets</h2>
+    <p>All designs are binary 32 &times; 32 images with periodic boundary conditions. Every cell&rsquo;s volume fraction, effective modulus and Poisson&rsquo;s ratio was computed with the <a href="evaluator.html">homogenization solver</a>.</p>
+    <table>
+        <thead><tr><th>Model</th><th>Training cells</th><th>Families</th><th>Labels</th></tr></thead>
+        <tbody>
+            <tr><td>Standard</td><td>8,040</td><td>Random holes, square lattices, crosses, rings, bars, angled inward walls</td><td>Volume fraction; stiffness tercile (class boundaries at <i>E</i> = 0.019 and 0.109)</td></tr>
+            <tr><td>Auxetic specialist</td><td>2,000</td><td>Rotating squares joined by small circular hinges</td><td>Volume fraction; &nu; (as low as about &minus;0.65)</td></tr>
+        </tbody>
+    </table>
+    <p>None of these cells came from an optimizer, so the model never saw an optimized design. Only 0.3% of the standard cells were auxetic, which is why the rotating-squares family was added: when stretched, the squares turn in opposite directions about their hinges and push apart. The angled-inward family was expected to be auxetic, but homogenization showed &nu; &asymp; +0.23, so its auxetic labels were removed.</p>
+
+    <h2 id="architecture">Architecture</h2>
+    <ul>
+        <li><b>Diffusion</b>: DDPM (Ho et al. 2020) with 400 noise steps and a linear variance schedule, &beta; from 10<sup>&minus;4</sup> to 0.02.</li>
+        <li><b>U-Net</b>: three resolution levels (32, 64 and 128 channels), stride-2 convolutions, transposed convolutions, concatenated skips, residual blocks with group normalization and SiLU, two bottleneck blocks, a 128-dimensional sinusoidal time embedding.</li>
+        <li><b>Conditioning</b>: a two-layer MLP whose output is added to the time embedding and enters every residual block as a per-channel bias. A learned null embedding replaces the condition 12% of the time during training.</li>
+        <li><b>Periodicity</b> is not built into the architecture (the convolutions zero-pad). It is learned from the periodic training cells.</li>
+        <li><b>Training</b>: on a CPU (150&ndash;720 s per epoch), Adam, learning rate 2 &times; 10<sup>&minus;4</sup>, batch 128, EMA decay 0.999, 29 epochs.</li>
+    </ul>
+
+    <h2 id="sampling">Sampling</h2>
+    <p>Cells are sampled with 40 DDIM steps (Song et al. 2021) and classifier-free guidance (Ho &amp; Salimans 2021) with weight <i>w</i> = 3:</p>
+    <div class="eq"><span><i>&epsilon;&#771;</i><sub>&theta;</sub>(<i>x<sub>t</sub></i>, <i>c</i>) = <i>&epsilon;</i><sub>&theta;</sub>(<i>x<sub>t</sub></i>, &empty;) + <i>w</i> &middot; [<i>&epsilon;</i><sub>&theta;</sub>(<i>x<sub>t</sub></i>, <i>c</i>) &minus; <i>&epsilon;</i><sub>&theta;</sub>(<i>x<sub>t</sub></i>, &empty;)]</span><span class="num">(1)</span></div>
+    <p>In the browser, the exported ONNX graph is only the denoiser. The DDIM loop, guidance, thresholding and evaluation all run in JavaScript.</p>
+
+    <h2 id="conditioning">Conditioning</h2>
+    <p>The standard model takes the volume fraction and a one-hot stiffness class. The auxetic specialist has the same architecture, conditioned on volume fraction and &nu;. Requests are routed to the specialist by the sign of the target &nu;, since attempts to make one model produce both kinds of cell could not switch geometry family on request.</p>
+    <ul>
+        <li><b>Checkpoint selection</b>: epoch 25 was kept because it followed the conditions best on 24-sample probes, even though epoch 29 had a lower loss.</li>
+        <li><b>Calibration</b>: a map measured at requests of 0.2 to 0.7, inverted by linear interpolation, turns a target volume fraction into a model input.</li>
+        <li>The probes and calibration used different seeds from the study but the same volume-fraction range, so model selection was not fully independent of the evaluation.</li>
+    </ul>
+
+    <h2 id="conditioning-accuracy">Conditioning accuracy</h2>
+    <p>Across 360 raw samples (5 volume fractions &times; 3 stiffness classes), the cells filled in as the requested volume fraction rose, with thicker and better-connected walls for high-stiffness requests.</p>
+    <table>
+        <thead><tr><th>Requested vf</th><th>0.38</th><th>0.42</th><th>0.46</th><th>0.50</th><th>0.54</th></tr></thead>
+        <tbody><tr><td>Median achieved vf</td><td>0.380</td><td>0.421</td><td>0.454</td><td>0.490</td><td>0.526</td></tr></tbody>
+    </table>
+    <ul>
+        <li>Median absolute volume-fraction error: 0.027.</li>
+        <li>High-stiffness samples were 1.6&ndash;4.5&times; stiffer than low-stiffness samples at every volume fraction. Medium did not differ from low.</li>
+        <li>Before correction, 68% of high-stiffness samples had a component spanning both periodic directions, compared with 36% of low and 28% of medium.</li>
+    </ul>
+
+    <h2 id="novelty">Novelty</h2>
+    <p>Each generated cell was compared with all 8,040 training cells over every periodic shift and all eight rotations and reflections, a strict test that counts shifted or mirrored copies as matches.</p>
+    <ul>
+        <li>The training set is highly redundant: 64% of training cells have a near-duplicate in it.</li>
+        <li>Median difference from the nearest training cell: 27% of pixels before refinement and 20% after.</li>
+        <li>No generated cell was within 5% of any training cell.</li>
+    </ul>
+    <p>This rules out copying training images, although it does not by itself show that the designs are mechanically new.</p>
+        </article>
+    </div>
+</div>
+<footer class="md-footer">
+    <div class="md-grid">
+        Paper: <a href="paper.pdf">Physics-Guided Generative Design of Metamaterial Unit Cells</a> (PDF)
+        &middot; Matthew Kim, 2026
+    </div>
+</footer>
+</body>
+</html>

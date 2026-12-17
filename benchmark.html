@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Benchmark — Metamaterial Generator</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<header class="md-header">
+    <div class="md-grid md-header__inner">
+        <span class="md-header__title">Metamaterial Generator</span>
+        <ul class="md-header__nav">
+            <li><a href="overview.html">Overview</a></li>
+            <li><a href="model.html">Model</a></li>
+            <li><a href="evaluator.html">Evaluator</a></li>
+            <li><a href="refinement.html">Refinement</a></li>
+            <li><a href="benchmark.html" aria-current="page">Benchmark</a></li>
+            <li><a href="auxetic.html">Auxetic</a></li>
+            <li><a href="limitations.html">Limitations</a></li>
+        </ul>
+        <a class="md-header__sim" href="index.html">Generator</a>
+    </div>
+</header>
+<div class="md-container">
+    <div class="md-grid md-main">
+        <aside class="md-sidebar">
+            <nav class="md-toc">
+                <a class="md-toc__title" href="#">Benchmark</a>
+                <ul>
+                <li><a href="#study-design">Study design</a></li>
+                <li><a href="#cold-start-baselines">Cold-start baselines</a></li>
+                <li><a href="#simulation-cost">Simulation cost</a></li>
+                <li><a href="#baseline-tuning">Baseline tuning</a></li>
+                <li><a href="#maximum-stiffness">Maximum stiffness</a></li>
+                <li><a href="#initialization-baselines">Initialization baselines</a></li>
+                <li><a href="#design-diversity">Design diversity</a></li>
+                </ul>
+            </nav>
+        </aside>
+        <article class="md-content">
+<h1>Benchmark</h1>
+    <p class="lead">Every generated cell was paired with a cold-start optimization at the same volume fraction, and every solver call was counted, to measure how many simulations the learned prior actually saves.</p>
+
+    <h2 id="study-design">Study design</h2>
+    <ul>
+        <li><b>240 cells</b>: 5 independent batches, each with 24 cells at volume fraction 0.40 and 24 at 0.50, all high stiffness. Every arm uses the same cells.</li>
+        <li><b>Counted calls</b>: one call is one assembly and factorization plus three load-case solves, counted by instrumenting the solver. One-time costs (training, labeling 10,040 cells, calibration, checkpoint selection) and evaluations used only to report results are excluded.</li>
+        <li><b>Volume matched</b>: every design is thresholded to exactly its reference&rsquo;s volume fraction before cleanup; the paired difference had a median of zero (above 0.01 in at most 7 of 240 cells).</li>
+        <li><b>Statistics</b>: medians with interquartile range; two-sided sign tests for paired samples.</li>
+    </ul>
+
+    <h2 id="cold-start-baselines">Cold-start baselines</h2>
+    <ul>
+        <li><b>Naive</b>: SIMP from a uniform density field with &plusmn;2.5% noise.</li>
+        <li><b>Robust</b>: adds smooth Heaviside projection with &beta; continuation (Guest et al. 2004; Wang et al. 2011). &beta; starts at 1 and doubles every 25 iterations to 32 at iteration 125, held until 150. Each iterate is thresholded at the target volume fraction to give the best binary design at every budget.</li>
+    </ul>
+    <p>The result after 150 iterations is the <b>150-iteration reference</b>. Over its last 25 iterations, the median change in <i>E</i> was 0.2% (90th percentile 3.8%), so most references had stopped changing.</p>
+
+    <h2 id="simulation-cost">Simulation cost</h2>
+    <p>Both cold starts do poorly at low budgets. After 15 calls the naive cold start has broken into a median of 19 pieces (<i>E</i> = 0.005) and the robust one is still mostly gray, whereas generated starts are connected from the beginning, so every iteration improves them. At 15&ndash;20 calls, the 17-call guided pipeline beat both cold starts in all 240 pairs.</p>
+    <figure class="fig fig-narrow">
+<svg viewBox="0 0 680 278" role="img" aria-label="Solver calls to reach 95 percent of the reference"><line x1="300.0" y1="20" x2="300.0" y2="234" stroke="#e1e5d6"/><text x="300.0" y="252" text-anchor="middle" class="t-xs">1</text><line x1="371.6" y1="20" x2="371.6" y2="234" stroke="#e1e5d6"/><text x="371.6" y="252" text-anchor="middle" class="t-xs">3</text><line x1="450.0" y1="20" x2="450.0" y2="234" stroke="#e1e5d6"/><text x="450.0" y="252" text-anchor="middle" class="t-xs">10</text><line x1="521.6" y1="20" x2="521.6" y2="234" stroke="#e1e5d6"/><text x="521.6" y="252" text-anchor="middle" class="t-xs">30</text><line x1="600.0" y1="20" x2="600.0" y2="234" stroke="#e1e5d6"/><text x="600.0" y="252" text-anchor="middle" class="t-xs">100</text><line x1="300" y1="20" x2="300" y2="234" stroke="#9aa08c"/><text x="290" y="45" text-anchor="end" class="t-s">Diffusion + SIMP (unguided)</text><g class="bar"><title>Diffusion + SIMP (unguided): 7 calls</title><rect x="300" y="30" width="126.8" height="22" fill="#4a5d23"/></g><text x="434.8" y="46" class="t-s">7</text><text x="290" y="79" text-anchor="end" class="t-s">Diffusion + guidance + SIMP</text><g class="bar"><title>Diffusion + guidance + SIMP: 18 calls</title><rect x="300" y="64" width="188.3" height="22" fill="#4a5d23"/></g><text x="496.3" y="80" class="t-s">18</text><text x="290" y="113" text-anchor="end" class="t-s">Cold start, tuned β (every 2 its.)</text><g class="bar"><title>Cold start, tuned β (every 2 its.): 21 calls</title><rect x="300" y="98" width="198.3" height="22" fill="#9aab73"/></g><text x="506.3" y="114" class="t-s">21</text><text x="290" y="147" text-anchor="end" class="t-s">Cold start, β every 5 its. (batch 0)</text><g class="bar"><title>Cold start, β every 5 its. (batch 0): 30 calls</title><rect x="300" y="132" width="221.6" height="22" fill="#9aab73"/></g><text x="529.6" y="148" class="t-s">30</text><text x="290" y="181" text-anchor="end" class="t-s">Cold start, β every 10 its. (batch 0)</text><g class="bar"><title>Cold start, β every 10 its. (batch 0): 50 calls</title><rect x="300" y="166" width="254.8" height="22" fill="#9aab73"/></g><text x="562.8" y="182" class="t-s">50</text><text x="290" y="215" text-anchor="end" class="t-s">Cold start, standard β (every 25 its.)</text><g class="bar"><title>Cold start, standard β (every 25 its.): 100 calls</title><rect x="300" y="200" width="300.0" height="22" fill="#9aab73"/></g><text x="608.0" y="216" class="t-s">100</text><text x="450.0" y="270" text-anchor="middle" class="t-xs">Solver calls until the median reaches 95% of the 150-iteration reference E (log scale)</text></svg>
+<figcaption>Solver calls until the median ratio to the paired 150-iteration reference first reaches 95%. Rows marked batch 0 use the 48 tuning cells; all others use 240 cells. The square lattice exceeds the reference before any refinement (0 calls). Hover a bar for its value.</figcaption>
+</figure>
+    <ul>
+        <li>The unguided pipeline reached 95% of the reference in <b>7 calls</b>; at 15 calls the median ratio was 1.01, stiffer or equal in 125 of 240 cells (sign test, <i>p</i> = 0.56).</li>
+        <li>The guided pipeline reached 95% in 18 calls, and at 17 calls was stiffer than its reference in 92 of 240 cells.</li>
+        <li>The standard robust cold start needed <b>100 calls</b>, about 14&times; more than the unguided pipeline.</li>
+        <li>Measured by <i>K</i>, which SIMP maximizes, the results were almost the same: 95% in 8 calls, and 119 of 240 at or above the reference after 15.</li>
+    </ul>
+
+    <h2 id="baseline-tuning">Baseline tuning</h2>
+    <p>The size of the saving depends on how well the baseline is tuned. Faster &beta; schedules cut the cold start&rsquo;s cost:</p>
+    <table>
+        <thead><tr><th>Method</th><th>Calls, <i>E</i></th><th>Calls, <i>K</i></th><th>Wall-clock (s)</th></tr></thead>
+        <tbody>
+            <tr><td>Diffusion and SIMP (unguided)</td><td>7</td><td>8</td><td>0.58</td></tr>
+            <tr><td>Diffusion, guidance and SIMP</td><td>18</td><td>17</td><td>0.87</td></tr>
+            <tr><td>Square lattice and SIMP</td><td>0</td><td>0</td><td>&lt; 0.01</td></tr>
+            <tr><td>Cold start, &beta; doubled every 25 its. (standard)</td><td>100</td><td>100</td><td>2.96</td></tr>
+            <tr><td>Cold start, &beta; doubled every 2 its. (untuned cells)</td><td>21</td><td>18</td><td>0.62</td></tr>
+            <tr><td>Cold start, every 2 its., batch 0 (tuning)</td><td>19</td><td>n/a</td><td>0.56</td></tr>
+            <tr><td>Cold start, every 5 / 10 its., batch 0</td><td>30 / 50</td><td>n/a</td><td>0.89 / 1.48</td></tr>
+        </tbody>
+    </table>
+    <ul>
+        <li>Doubling every 2 iterations was selected on batch 0 (19 calls, where the unguided pipeline needed 9) and then applied unchanged to all 240 cells (21 calls; also 21 on batches 1&ndash;4 alone).</li>
+        <li>Doubling every 3 or every 1 iterations stalled at 86&ndash;90% and never reached 95%, so the response was not monotonic.</li>
+        <li>Finding the best schedule took testing six of them, which a designer facing a new problem could not do. The saving is therefore between about <b>3&times; and 14&times;</b>.</li>
+    </ul>
+    <p>Times are on one CPU core. Evaluation takes about 0.03 s per call at 32 &times; 32, but sampling takes 0.38 s per cell and dominates. The unguided pipeline (0.58 s) was about 5&times; faster than the standard cold start (2.96 s) but about equal to the tuned one (0.62 s). Fewer calls would matter more where solves dominate (higher resolution, 3D, nonlinear analysis), which was not tested.</p>
+
+    <h2 id="maximum-stiffness">Maximum stiffness</h2>
+    <p>The learned prior does not raise the best achievable stiffness. Against its own reference, the guided pipeline at 17 calls had a median ratio of 0.95 (148 of 240 references were stiffer, <i>p</i> = 4 &times; 10<sup>&minus;4</sup>), while the unguided pipeline at 15 calls was indistinguishable from its reference (median 1.01, <i>p</i> = 0.56). Refinement still helps a lot: raw samples were weaker than 96% of training cells at a similar volume fraction, while refined cells were stiffer than 60% (guided, 5 iterations) to 87% (unguided, 15 iterations) of them.</p>
+
+    <h2 id="initialization-baselines">Initialization baselines</h2>
+    <p>To test whether a learned prior is needed at all, three simple starts were refined with the same SIMP operator, budget and scoring as the unguided pipeline:</p>
+    <table>
+        <thead><tr><th>Initialization</th><th>Calls</th><th><i>E</i>, median</th><th><i>E</i> ratio</th><th><i>K</i> ratio</th><th>Cells &ge; ref.</th><th>Spans</th></tr></thead>
+        <tbody>
+            <tr><td>Diffusion sample (continuous)</td><td>15</td><td>0.223</td><td>1.01</td><td>1.00</td><td>125</td><td>100%</td></tr>
+            <tr><td>Diffusion sample (binarized)</td><td>15</td><td>0.219</td><td>0.99</td><td>1.00</td><td>116</td><td>100%</td></tr>
+            <tr><td>Random high-stiffness training cell</td><td>0</td><td>0.210</td><td>0.98</td><td>0.90</td><td>116</td><td>81%</td></tr>
+            <tr><td>&nbsp;&nbsp;refined</td><td>15</td><td>0.256</td><td>1.16</td><td>1.03</td><td>197</td><td>90%</td></tr>
+            <tr><td>Best training cell (highest <i>K</i>/<i>K</i><sub>HS</sub>)</td><td>0</td><td>0.267</td><td>1.18</td><td>1.05</td><td>212</td><td>100%</td></tr>
+            <tr><td>&nbsp;&nbsp;refined</td><td>15</td><td>0.274</td><td>1.19</td><td>1.05</td><td>228</td><td>100%</td></tr>
+            <tr><td>Square lattice</td><td>0</td><td>0.263</td><td>1.13</td><td>0.98</td><td>201</td><td>100%</td></tr>
+            <tr><td>&nbsp;&nbsp;refined</td><td>15</td><td>0.273</td><td>1.21</td><td>1.07</td><td>240</td><td>100%</td></tr>
+        </tbody>
+    </table>
+    <p>A square lattice was stiffer than the reference in 201 of 240 cells before any refinement, and in all 240 after 15 iterations (<i>K</i>/<i>K</i><sub>HS</sub> = 0.98). At 15 calls, all three simple starts beat the unguided pipeline in 201 to 238 of 240 pairs. The gap is not because they start binary: the binarized diffusion sample did slightly worse than the continuous one (168 of 240 pairs).</p>
+    <p>For maximizing stiffness at 32 &times; 32, the prior therefore saves solves relative to cold-start optimization, but not relative to a lattice or a training-set lookup, which already contain near-optimal cells. What those baselines lack is variety: the lattice and the best retrieved cell are the same design for every request at a given volume fraction.</p>
+
+    <h2 id="design-diversity">Design diversity</h2>
+    <p>Within each batch, the median difference between a cold-start cell and its most similar neighbour was only 4&ndash;7%; many cold starts settled into simple laminates or a single inclusion. Guided-pipeline cells differed from their nearest neighbour by 17&ndash;25% while still reaching 95% of the cold-start stiffness.</p>
+    <p>A range of distinct cells near the reference stiffness lets a designer choose by properties the optimizer did not consider (printability, fatigue resistance, appearance) and lets cells vary gradually across a graded part. Supplying 1,000 unique cells would take about 7,000 solves, compared with about 100,000 for standard cold starts (or about 21,000 with the tuned schedule), and the cells can be generated in parallel.</p>
+        </article>
+    </div>
+</div>
+<footer class="md-footer">
+    <div class="md-grid">
+        Paper: <a href="paper.pdf">Physics-Guided Generative Design of Metamaterial Unit Cells</a> (PDF)
+        &middot; Matthew Kim, 2026
+    </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Refinement — Metamaterial Generator</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<header class="md-header">
+    <div class="md-grid md-header__inner">
+        <span class="md-header__title">Metamaterial Generator</span>
+        <ul class="md-header__nav">
+            <li><a href="overview.html">Overview</a></li>
+            <li><a href="model.html">Model</a></li>
+            <li><a href="evaluator.html">Evaluator</a></li>
+            <li><a href="refinement.html" aria-current="page">Refinement</a></li>
+            <li><a href="benchmark.html">Benchmark</a></li>
+            <li><a href="auxetic.html">Auxetic</a></li>
+            <li><a href="limitations.html">Limitations</a></li>
+        </ul>
+        <a class="md-header__sim" href="index.html">Generator</a>
+    </div>
+</header>
+<div class="md-container">
+    <div class="md-grid md-main">
+        <aside class="md-sidebar">
+            <nav class="md-toc">
+                <a class="md-toc__title" href="#">Refinement</a>
+                <ul>
+                <li><a href="#physics-guidance">Physics guidance</a></li>
+                <li><a href="#despeckling">Despeckling</a></li>
+                <li><a href="#simp-refinement">SIMP refinement</a></li>
+                <li><a href="#stage-by-stage">Stage by stage</a></li>
+                <li><a href="#value-of-guidance">Value of guidance</a></li>
+                </ul>
+            </nav>
+        </aside>
+        <article class="md-content">
+<h1>Refinement</h1>
+    <p class="lead">Raw diffusion samples have the right layout but are weak and fragmented. Three correction steps, each scored by the same solver, turn them into connected, near-optimal cells.</p>
+
+    <h2 id="physics-guidance">Physics guidance</h2>
+    <p>Like TopoDiff (Maz&eacute; &amp; Ahmed 2023), but using the exact solver gradient instead of a surrogate model, guidance steers sampling during the last 12 of 40 DDIM steps:</p>
+    <ul>
+        <li>Compute the gradient of <i>K</i> with respect to each pixel density of the current clean estimate.</li>
+        <li>Center it, divide by its largest magnitude, multiply by a step size of 0.25, and add it to the clean estimate.</li>
+        <li>The update is zero-mean, so material is only moved around, never added. One evaluation per step gives 12 per cell.</li>
+    </ul>
+
+    <h2 id="despeckling">Despeckling</h2>
+    <p>A periodic union-find removes solid pieces smaller than 6 pixels and fills one-pixel holes. It costs no solver calls and removes rather than adds material, so it gives no design a material advantage.</p>
+
+    <h2 id="simp-refinement">SIMP refinement</h2>
+    <p>Inverse-homogenization topology optimization (Sigmund 1994) with a penalized density (<i>p</i> = 3), a cone density filter of radius 2 pixels (Bruns &amp; Tortorelli 2001), an optimality-criteria update with move limit 0.2, and <i>K</i> as the objective. Its gradient follows from the element energies <i>w</i> of the three unit-strain solutions, so no extra adjoint solve is needed:</p>
+    <div class="eq"><span>&part;<i>K</i> / &part;<i>&rho;<sub>e</sub></i> = <i>p</i>(1 &minus; <i>&epsilon;</i>)<i>&rho;<sub>e</sub></i><sup><i>p</i>&minus;1</sup>(<i>w</i><sub>11</sub> + <i>w</i><sub>22</sub> + 2<i>w</i><sub>12</sub>)<sub><i>e</i></sub> / (4<i>N</i>)</span></div>
+    <p>where <i>&epsilon;</i> = 10<sup>&minus;3</sup> is the void stiffness and <i>N</i> the number of elements. The same gradient, evaluated on the clean estimate, drives guidance. SIMP starts from the model&rsquo;s continuous density field, holds the volume fraction fixed, and costs one evaluation per iteration. For scoring, each iterate is thresholded at the starting volume fraction and despeckled.</p>
+
+    <h2 id="stage-by-stage">Stage by stage</h2>
+    <figure class="fig">
+<svg viewBox="0 0 680 318" role="img" aria-label="Bulk modulus relative to the Hashin-Shtrikman bound at each stage"><line x1="270.0" y1="20" x2="270.0" y2="268" stroke="#e1e5d6"/><text x="270.0" y="286" text-anchor="middle" class="t-xs">0</text><line x1="352.5" y1="20" x2="352.5" y2="268" stroke="#e1e5d6"/><text x="352.5" y="286" text-anchor="middle" class="t-xs">0.25</text><line x1="435.0" y1="20" x2="435.0" y2="268" stroke="#e1e5d6"/><text x="435.0" y="286" text-anchor="middle" class="t-xs">0.5</text><line x1="517.5" y1="20" x2="517.5" y2="268" stroke="#e1e5d6"/><text x="517.5" y="286" text-anchor="middle" class="t-xs">0.75</text><line x1="600.0" y1="20" x2="600.0" y2="268" stroke="#e1e5d6"/><text x="600.0" y="286" text-anchor="middle" class="t-xs">1</text><line x1="270" y1="20" x2="270" y2="268" stroke="#9aa08c"/><text x="260" y="45" text-anchor="end" class="t-s">Raw diffusion sample (0)</text><g class="bar"><title>Raw diffusion sample (0): 0.22</title><rect x="270" y="30" width="72.6" height="22" fill="#9aab73"/></g><text x="350.6" y="46" class="t-s">0.22</text><text x="260" y="79" text-anchor="end" class="t-s">Guided sample (12)</text><g class="bar"><title>Guided sample (12): 0.67</title><rect x="270" y="64" width="221.1" height="22" fill="#9aab73"/></g><text x="499.1" y="80" class="t-s">0.67</text><text x="260" y="113" text-anchor="end" class="t-s">Guided + SIMP 1 iteration (13)</text><g class="bar"><title>Guided + SIMP 1 iteration (13): 0.79</title><rect x="270" y="98" width="260.7" height="22" fill="#9aab73"/></g><text x="538.7" y="114" class="t-s">0.79</text><text x="260" y="147" text-anchor="end" class="t-s">Guided + SIMP 5 iterations (17)</text><g class="bar"><title>Guided + SIMP 5 iterations (17): 0.88</title><rect x="270" y="132" width="290.4" height="22" fill="#4a5d23"/></g><text x="568.4" y="148" class="t-s">0.88</text><text x="260" y="181" text-anchor="end" class="t-s">Guided + SIMP 15 iterations (27)</text><g class="bar"><title>Guided + SIMP 15 iterations (27): 0.92</title><rect x="270" y="166" width="303.6" height="22" fill="#9aab73"/></g><text x="581.6" y="182" class="t-s">0.92</text><text x="260" y="215" text-anchor="end" class="t-s">150-iteration reference (150)</text><g class="bar"><title>150-iteration reference (150): 0.93</title><rect x="270" y="200" width="306.9" height="22" fill="#9aab73"/></g><text x="584.9" y="216" class="t-s">0.93</text><text x="260" y="249" text-anchor="end" class="t-s">Square lattice + SIMP 15 (15)</text><g class="bar"><title>Square lattice + SIMP 15 (15): 0.98</title><rect x="270" y="234" width="323.4" height="22" fill="#9aab73"/></g><text x="601.4" y="250" class="t-s">0.98</text><text x="435.0" y="304" text-anchor="middle" class="t-xs">Median K / K_HS (1 = Hashin–Shtrikman upper bound)</text></svg>
+<figcaption>Median bulk modulus relative to the Hashin&ndash;Shtrikman bound after each stage (n = 240; solver calls in brackets). The highlighted bar is the guided pipeline used in the Generator.</figcaption>
+</figure>
+    <table>
+        <thead><tr><th>Stage (n = 240)</th><th>Calls</th><th><i>E</i>, median [IQR]</th><th><i>K</i>/<i>K</i><sub>HS</sub></th><th>Pieces</th><th>Spans</th><th>Single</th></tr></thead>
+        <tbody>
+            <tr><td>Raw diffusion sample</td><td>0</td><td>0.066 [0.043, 0.094]</td><td>0.22</td><td>6.55</td><td>60%</td><td>2%</td></tr>
+            <tr><td>Raw sample after despeckling</td><td>0</td><td>0.066 [0.042, 0.095]</td><td>0.22</td><td>2.29</td><td>61%</td><td>29%</td></tr>
+            <tr><td>Guided sample</td><td>12</td><td>0.171 [0.135, 0.210]</td><td>0.67</td><td>5.83</td><td>100%</td><td>6%</td></tr>
+            <tr><td>Guided, SIMP 1 iteration</td><td>13</td><td>0.196 [0.165, 0.234]</td><td>0.79</td><td>1.15</td><td>100%</td><td>87%</td></tr>
+            <tr><td>Guided, SIMP 5 iterations</td><td>17</td><td>0.214 [0.184, 0.250]</td><td>0.88</td><td>1.05</td><td>100%</td><td>95%</td></tr>
+            <tr><td>Guided, SIMP 15 iterations</td><td>27</td><td>0.226 [0.191, 0.262]</td><td>0.92</td><td>1.03</td><td>100%</td><td>97%</td></tr>
+            <tr><td>Unguided sample, SIMP 5 iterations</td><td>5</td><td>0.205 [0.171, 0.234]</td><td>0.82</td><td>1.12</td><td>100%</td><td>88%</td></tr>
+            <tr><td>Unguided sample, SIMP 15 iterations</td><td>15</td><td>0.223 [0.194, 0.250]</td><td>0.93</td><td>1.09</td><td>100%</td><td>96%</td></tr>
+            <tr><td>Naive cold start, 15 iterations</td><td>15</td><td>0.005 [0.002, 0.020]</td><td>0.04</td><td>19.2</td><td>3%</td><td>1%</td></tr>
+            <tr><td>Robust cold start, 15 iterations</td><td>15</td><td>0.004 [0.002, 0.025]</td><td>0.03</td><td>19.2</td><td>3%</td><td>0%</td></tr>
+            <tr><td>Reference, guided sample vf</td><td>150</td><td>0.230 [0.193, 0.263]</td><td>0.93</td><td>1.00</td><td>88%</td><td>88%</td></tr>
+            <tr><td>Reference, unguided sample vf</td><td>150</td><td>0.214 [0.183, 0.262]</td><td>0.92</td><td>1.00</td><td>78%</td><td>78%</td></tr>
+        </tbody>
+    </table>
+    <p><i>Pieces</i> is the mean number of separate solid regions. <i>Spans</i> is the share of cells with one solid component wrapping around both periodic directions; <i>single</i> is the share whose solid is entirely that one component. Every refined cell spanned, compared with 60% of raw samples and 88% of 150-iteration cold starts. Batch medians of the final <i>E</i> ranged only from 0.205 to 0.227.</p>
+    <p>A good cell puts its material in a continuous network of walls that carry load. Raw samples typically show two defects: <b>floating islands</b> that add mass but carry nothing, and <b>thin necks</b> that concentrate strain. Refinement removes the islands, thickens the walls and spreads strain energy around closed loops.</p>
+
+    <h2 id="value-of-guidance">Value of guidance</h2>
+    <p>At the same number of SIMP iterations, a guided start beats an unguided one in all 240 pairs after 1 iteration, 170 after 5, and only 125 after 15, even though guided samples hold slightly more material (median +0.015 vf).</p>
+    <p>Counting the cost of guidance reverses this. With 15 calls, the unguided pipeline reached a median <i>E</i> of 0.223 and the guided pipeline 0.213 (12 guidance calls plus 3 SIMP iterations). Each guidance call nudges a noisy intermediate image, whereas each SIMP call updates a real design.</p>
+    <ul>
+        <li>Guidance still gives an <b>instant preview</b>, raising a sample from 22% to 67% of the bound.</li>
+        <li>For stiffness requests it is most efficient to skip guidance and run about <b>10 SIMP iterations</b> (median 0.218 in 10 calls).</li>
+    </ul>
+        </article>
+    </div>
+</div>
+<footer class="md-footer">
+    <div class="md-grid">
+        Paper: <a href="paper.pdf">Physics-Guided Generative Design of Metamaterial Unit Cells</a> (PDF)
+        &middot; Matthew Kim, 2026
+    </div>
+</footer>
+</body>
+</html>

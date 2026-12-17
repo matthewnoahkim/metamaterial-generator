@@ -1,0 +1,495 @@
+/* Metamaterial Generator — site style.
+   Same layout and palette as the Origami Strain site: MkDocs Material-style
+   header bar, contents sidebar, card grid; Roboto type scale; dark moss green. */
+
+@import url("https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,500,700,700i&display=fallback");
+/* Space Grotesk (SIL OFL 1.1): the header title typeface used on dealii.org */
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&display=swap");
+
+:root {
+    --moss: #4a5d23;          /* dark moss green: links, buttons, accents */
+    --moss-dark: #35431a;     /* header and tabs */
+    --moss-deep: #222b10;     /* footer */
+    --moss-tint: #eef1e5;     /* cards, table heads */
+    --moss-line: #c5cfae;     /* light rules */
+    --text: #1d2114;
+    --text-light: #5f6650;
+    --font: Roboto, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    font-size: 125%;          /* 1rem = 20px */
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    background: #fff;
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 0.8rem;        /* 16px */
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+}
+
+a {
+    color: var(--moss);
+    font-weight: 500;
+    text-decoration: none;
+}
+
+a:hover {
+    background: var(--moss);
+    color: #fff;
+}
+
+.md-grid {
+    max-width: 61rem;
+    margin: 0 auto;
+    padding: 0 0.8rem;
+}
+
+/* ---------- Header (one line: title, page links, Simulator button) ---------- */
+.md-header {
+    background: var(--moss-dark);
+    color: #fff;
+}
+
+.md-header__inner {
+    display: flex;
+    align-items: center;
+    gap: 0 1.6rem;
+    height: 2.8rem;
+}
+
+.md-header__title {
+    flex: 0 0 auto;
+    color: #fff;
+    font-family: "Space Grotesk", var(--font), sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    cursor: default;
+}
+
+.md-header__nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.2rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.md-header__nav a {
+    display: block;
+    color: #fff;
+    opacity: 0.7;
+    font-size: 0.7rem;
+    font-weight: normal;
+}
+
+.md-header__nav a:hover {
+    background: none;
+    opacity: 1;
+}
+
+.md-header__nav a[aria-current="page"] {
+    opacity: 1;
+}
+
+.md-header__sim {
+    flex: 0 0 auto;
+    margin-left: auto;
+    display: inline-block;
+    padding: 0.2rem 1.1rem;
+    background: #fff;
+    color: var(--moss-dark);
+    border: 0.1rem solid #fff;
+    border-radius: 0;
+    font-size: 0.75rem;
+    font-weight: 700;
+    transition: background 0.15s, color 0.15s;
+}
+
+/* Same on every page: Bootstrap / Flat UI (simulator page only) restyle
+   a:hover / a:focus / a:visited, so every state is pinned here. */
+.md-header__sim,
+.md-header__sim:link,
+.md-header__sim:visited,
+.md-header__sim:focus {
+    background: #fff;
+    color: var(--moss-dark);
+    text-decoration: none;
+    outline: none;
+    line-height: 1.6;
+}
+
+.md-header__sim:hover,
+.md-header__sim:focus-visible {
+    background: transparent;
+    color: #fff;
+    text-decoration: none;
+}
+
+/* ---------- Main ---------- */
+.md-container {
+    flex: 1 0 auto;
+}
+
+.md-main {
+    display: flex;
+    align-items: flex-start;
+    padding-top: 1.2rem;
+    padding-bottom: 2.4rem;
+}
+
+.md-sidebar {
+    position: sticky;
+    top: 0;
+    flex: 0 0 12.1rem;
+    width: 12.1rem;
+    padding: 1.2rem 0;
+    font-size: 0.7rem;
+    line-height: 1.3;
+}
+
+.md-toc__title,
+.md-toc__title:hover {
+    display: block;
+    margin-bottom: 0.4rem;
+    background: none;
+    color: var(--moss);
+    font-weight: 500;
+}
+
+.md-toc ul {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0 0.6rem;
+    border-left: 0.1rem solid var(--moss);
+}
+
+.md-toc li {
+    padding: 0.3rem 0;
+}
+
+.md-toc li a {
+    color: var(--text-light);
+    font-weight: normal;
+}
+
+.md-toc li a:hover {
+    background: none;
+    color: var(--moss);
+}
+
+.md-content {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0 0 0 1.2rem;
+    padding-top: 0.4rem;
+}
+
+/* ---------- Typography ---------- */
+.md-content h1 {
+    margin: 0 0 1.25em;
+    color: var(--moss-dark);
+    font-size: 2em;
+    font-weight: 300;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+}
+
+.md-content h1.landing {
+    margin: 0.4rem 0 1.5rem;
+    font-size: 4em;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+}
+
+.md-content h2 {
+    margin: 1.6em 0 0.64em;
+    padding-bottom: 0.15em;
+    color: var(--moss-dark);
+    border-bottom: 0.1rem solid var(--moss);
+    font-size: 1.5625em;
+    font-weight: 300;
+    line-height: 1.4;
+    letter-spacing: -0.01em;
+}
+
+.md-content h3 {
+    margin: 1.6em 0 0.8em;
+    font-size: 1.25em;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+}
+
+.md-content p,
+.md-content ul,
+.md-content ol {
+    margin: 0 0 1em;
+}
+
+.md-content ul,
+.md-content ol {
+    padding-left: 1.6em;
+}
+
+.md-content li {
+    margin-bottom: 0.5em;
+}
+
+.lead {
+    font-size: 1.1em;
+    color: var(--text-light);
+}
+
+/* Tables */
+.md-content table {
+    border-collapse: collapse;
+    margin: 1em 0 2em;
+    border: 0.05rem solid var(--moss-line);
+}
+
+.md-content th,
+.md-content td {
+    padding: 0.5rem 0.8rem;
+    text-align: left;
+    vertical-align: top;
+    border-top: 0.05rem solid var(--moss-line);
+}
+
+.md-content th {
+    background: var(--moss-tint);
+    border-top: none;
+    border-bottom: 0.1rem solid var(--moss);
+}
+
+/* Equations */
+.eq {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 1.2em 0;
+    font-size: 1.15em;
+    overflow-x: auto;
+}
+
+.eq .num {
+    position: absolute;
+    right: 0;
+    font-size: 0.85em;
+    color: var(--text-light);
+}
+
+/* ---------- Home: summary box + card grid ---------- */
+.admonition {
+    margin: 0 0 1.2rem;
+    padding: 0.6rem 0.7rem 0.1rem;
+    border: 0.05rem solid var(--moss);
+    border-left: 0.3rem solid var(--moss);
+    border-radius: 0.1rem;
+    background: #fff;
+}
+
+.admonition p {
+    margin: 0 0 0.9em;
+}
+
+.admonition b {
+    color: var(--moss-dark);
+}
+
+/* Tiles in the style of erikdemaine.org's preview boxes */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.2rem;
+    margin: 1.6rem 0 1.2rem;
+}
+
+a.card {
+    display: block;
+    padding: 1.1rem 1rem 1rem;
+    background: var(--moss-tint);
+    border-top: 4px solid var(--moss);
+    color: var(--text);
+    font-weight: normal;
+    text-align: center;
+    transition: background 0.15s;
+}
+
+a.card:hover {
+    background: #dfe6cf;
+    color: var(--text);
+}
+
+a.card .heading {
+    display: inline-block;
+    margin-bottom: 0.6rem;
+    padding: 0 0.2em;
+    color: var(--moss);
+    font-size: 1.25em;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+a.card:hover .heading {
+    background: var(--moss);
+    color: #fff;
+}
+
+a.card .caption {
+    display: block;
+    font-style: italic;
+    line-height: 1.5;
+}
+
+.page-next {
+    margin-top: 3em;
+    padding-top: 1em;
+    border-top: 0.05rem solid var(--moss-line);
+}
+
+/* ---------- Numbered variables + key (simulator) ---------- */
+.var-num {
+    top: -0.55em;
+    margin-left: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--moss);
+}
+
+#inputParamsMenu {
+    display: flex;
+    flex-direction: column;
+}
+
+.var-key {
+    margin-top: auto;
+    padding-top: 18px;
+}
+
+.var-key__list {
+    margin: 0;
+    padding-left: 18px;
+    font-family: var(--font);
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--text-light);
+}
+
+.var-key__list li {
+    margin-bottom: 4px;
+}
+
+.var-key__list li::marker {
+    color: var(--moss);
+    font-weight: 700;
+}
+
+.var-key__list b {
+    color: var(--text);
+    font-weight: 600;
+}
+
+/* ---------- Figures ---------- */
+.fig {
+    margin: 1.6em 0 2em;
+    padding: 1rem 1rem 0.6rem;
+    background: #fafbf6;
+    border: 0.05rem solid var(--moss-line);
+    border-radius: 0.1rem;
+}
+
+.fig svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 auto;
+}
+
+.fig-narrow svg {
+    max-width: 34rem;
+}
+
+.fig figcaption {
+    margin-top: 0.6rem;
+    font-size: 0.7rem;
+    line-height: 1.5;
+    color: var(--text-light);
+}
+
+.fig text { font-family: var(--font); }
+.fig text:not([fill]) { fill: var(--text); }
+.fig .t-b  { font-size: 15px; font-weight: 700; }
+.fig .t-s  { font-size: 13px; }
+.fig .t-xs { font-size: 12px; }
+.fig .t-m  { font-size: 16px; font-style: italic; font-family: Cambria, "Times New Roman", serif; }
+.fig .bar:hover rect { opacity: 0.8; }
+
+/* ---------- Footer ---------- */
+.md-footer {
+    background: var(--moss-deep);
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 0.64rem;
+}
+
+.md-footer .md-grid {
+    padding-top: 1.2rem;
+    padding-bottom: 1.2rem;
+}
+
+.md-footer a {
+    color: #fff;
+}
+
+.md-footer a:hover {
+    background: #fff;
+    color: var(--moss-deep);
+}
+
+/* ---------- Small screens ---------- */
+@media (max-width: 60em) {
+    .md-header__inner {
+        height: auto;
+        flex-wrap: wrap;
+        padding-top: 0.5rem;
+        padding-bottom: 0.5rem;
+        gap: 0.3rem 1.2rem;
+    }
+    .md-sidebar {
+        display: none;
+    }
+    .md-content {
+        margin-left: 0;
+    }
+    .grid {
+        grid-template-columns: 1fr;
+    }
+    .md-content h1.landing {
+        font-size: 2.6em;
+    }
+}
+
+/* All buttons are sharp rectangles (overrides Bootstrap / Flat UI rounding) */
+button,
+.btn,
+input[type="button"],
+input[type="submit"] {
+    border-radius: 0 !important;
+}

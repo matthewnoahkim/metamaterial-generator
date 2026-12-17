@@ -2,113 +2,105 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generator — Metamaterial Generator</title>
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/app.css">
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
-<style>
-body{margin:16px;font-family:Georgia,"Times New Roman",Times,serif;font-size:20px;background:#fff;color:#000}
-nav a{color:#000;margin-right:12px}
-nav a.active{text-decoration:none}
-nav a:not(.active){text-decoration:underline}
-h1{font-size:2em;font-weight:bold;margin:16px 0}
-hr{border:none;border-top:1px solid #ccc;margin:16px 0}
-.main{display:flex;align-items:flex-start;gap:24px}
-.left{flex:1;min-width:0}
-.right{flex:2;min-width:0}
-.ctrl{margin:16px 0}
-.ctrl label{display:block;margin-bottom:4px}
-input[type=range]{width:100%;max-width:320px;display:block;margin-top:4px;accent-color:#000;color:#000}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;background:#000;border:1px solid #000;border-radius:50%;cursor:pointer}
-input[type=range]::-moz-range-thumb{width:14px;height:14px;background:#000;border:1px solid #000;border-radius:50%;cursor:pointer}
-input[type=range]::-moz-range-progress{background:#000}
-input[type=range]::-moz-range-track{background:#ccc}
-.seg{display:flex;gap:6px;flex-wrap:wrap}
-.seg button{padding:4px 12px;border:1px solid #999;background:#fff;font-family:inherit;font-size:17px;cursor:pointer}
-.seg button.on{background:#000;color:#fff;border-color:#000}
-#go{display:block;width:100%;max-width:320px;padding:6px;margin:16px 0;font-family:inherit;font-size:inherit;border:1px solid #000;background:#fff;cursor:pointer}
-#go:disabled{opacity:.55;cursor:default}
-#status{margin:0 0 12px}
-.howitworks{margin-top:56px;font-size:14px;line-height:1.45;color:#333;max-width:320px}
-.howitworks h3{font-size:14px;font-weight:bold;margin:0 0 6px}
-.howitworks p{margin:0 0 8px}
-canvas{image-rendering:pixelated;border:1px solid #000}
-#results .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-#results .cell{border:1px solid #000;padding:6px;text-align:center;font-size:15px;line-height:1.4}
-#results .cell.best{border:2px solid #000}
-#results .cell canvas{width:100%;max-width:110px;height:auto;display:block;margin:0 auto 6px}
-@media(max-width:760px){.main{flex-direction:column}}
-</style>
 </head>
 <body>
 
-<nav>
-  <a class="active" href=".">Diffusion</a>
-  <a href="procedural/">Procedural</a>
-</nav>
-
-<h1>Diffusion model</h1>
-
-<hr>
-
-<div class="main">
-<div class="left">
-
-<div class="ctrl">
-<label>Target volume fraction</label>
-<span id="vfL">0.45</span>
-<input type="range" id="vf" min="0.37" max="0.57" step="0.01" value="0.45">
+<header class="md-header">
+    <div class="md-grid md-header__inner">
+        <span class="md-header__title">Metamaterial Generator</span>
+        <ul class="md-header__nav">
+            <li><a href="overview.html">Overview</a></li>
+            <li><a href="model.html">Model</a></li>
+            <li><a href="evaluator.html">Evaluator</a></li>
+            <li><a href="refinement.html">Refinement</a></li>
+            <li><a href="benchmark.html">Benchmark</a></li>
+            <li><a href="auxetic.html">Auxetic</a></li>
+            <li><a href="limitations.html">Limitations</a></li>
+        </ul>
+        <a class="md-header__sim" href="index.html" aria-current="page">Generator</a>
+    </div>
+</header>
+<div class="sim-toolbar">
+    <a href="index.html" aria-current="page">Diffusion</a>
+    <a href="procedural/index.html">Procedural</a>
 </div>
 
-<div class="ctrl">
-<label>Stiffness class</label>
-<div class="seg" id="stiff">
-  <button type="button" data-i="0">Low</button>
-  <button type="button" data-i="1">Medium</button>
-  <button type="button" data-i="2" class="on">High</button>
-</div>
+<div class="app-main">
+    <aside class="panel-side">
+        <h3 class="panel-side__title">Parameters</h3>
+        <div class="param-row">
+            <label class="param-label" for="vf">Target volume fraction<sup class="var-num">1</sup></label>
+            <div class="sliderInput">
+                <input type="range" id="vf" min="0.37" max="0.57" step="0.01" value="0.45">
+                <span id="vfL" class="param-value">0.45</span>
+            </div>
+        </div>
+        <div class="param-row">
+            <label class="param-label">Stiffness class<sup class="var-num">2</sup></label>
+            <div class="seg" id="stiff">
+                <button type="button" data-i="0">Low</button>
+                <button type="button" data-i="1">Medium</button>
+                <button type="button" data-i="2" class="on">High</button>
+            </div>
+        </div>
+        <div class="param-row">
+            <label class="param-label" for="nuT">Target Poisson&rsquo;s ratio &nu;<sup class="var-num">3</sup></label>
+            <div class="sliderInput">
+                <input type="range" id="nuT" min="-0.8" max="0.3" step="0.05" value="0.3">
+            </div>
+            <span id="nuL" class="notes">+0.30 (standard)</span>
+        </div>
+        <div class="param-row">
+            <label class="param-label">Symmetry<sup class="var-num">4</sup></label>
+            <div class="seg"><button type="button" id="symT">Enforce biaxial</button></div>
+        </div>
+        <div class="param-row">
+            <label class="param-label" for="guid">Guidance weight<sup class="var-num">5</sup></label>
+            <div class="sliderInput">
+                <input type="range" id="guid" min="1" max="5" step="0.5" value="3">
+                <span id="guidL" class="param-value">3.0</span>
+            </div>
+        </div>
+        <div class="param-row">
+            <label class="param-label" for="steps">Denoising steps<sup class="var-num">6</sup></label>
+            <div class="sliderInput">
+                <input type="range" id="steps" min="20" max="60" step="10" value="40">
+                <span id="stepsL" class="param-value">40</span>
+            </div>
+        </div>
+        <button type="button" id="go">Generate</button>
+
+    </aside>
+
+    <main class="viewport">
+        <p id="status">Press Generate.</p>
+        <div id="results"></div>
+    </main>
+
+    <aside class="panel-side panel-side--right">
+        <h3 class="panel-side__title">Key</h3>
+        <ol class="var-key__list">
+            <li><b>Target volume fraction</b> &ndash; share of the cell that is solid; calibrated in 0.37&ndash;0.57.</li>
+            <li><b>Stiffness class</b> &ndash; low vs high separates stiffness by about 2&times;; medium behaves like low.</li>
+            <li><b>Target &nu;</b> &ndash; below &minus;0.05 routes the request to the auxetic specialist model.</li>
+            <li><b>Symmetry</b> &ndash; folds each sample to mirror symmetry in both directions.</li>
+            <li><b>Guidance weight</b> &ndash; classifier-free guidance <i>w</i>; higher follows the request more strictly.</li>
+            <li><b>Denoising steps</b> &ndash; DDIM steps per sample; physics guidance runs on the last 30%.</li>
+        </ol>
+    </aside>
 </div>
 
-<div class="ctrl">
-<label>Symmetry</label>
-<div class="seg"><button type="button" id="symT">Enforce biaxial</button></div>
-</div>
-
-
-<div class="ctrl">
-<label>Target Poisson's ratio &nu;</label>
-<span id="nuL">+0.30 (standard)</span>
-<input type="range" id="nuT" min="-0.8" max="0.3" step="0.05" value="0.3">
-</div>
-
-<div class="ctrl">
-<label>Guidance</label>
-<span id="guidL">3.0</span>
-<input type="range" id="guid" min="1" max="5" step="0.5" value="3">
-</div>
-
-<div class="ctrl">
-<label>Denoising steps</label>
-<span id="stepsL">40</span>
-<input type="range" id="steps" min="20" max="60" step="10" value="40">
-</div>
-
-<button type="button" id="go">Generate</button>
-
-<div class="howitworks">
-<h3>How it works</h3>
-<p>The ONNX graph is the denoiser; the DDIM loop, classifier-free guidance, and the evaluator all run in JavaScript.</p>
-<p>Volume-fraction control is calibrated and reliable in roughly 0.37–0.57. Stiffness conditioning separates low vs high by about 2&times;.</p>
-<p><b>Solidify</b> removes tiny floating specks and fills lone pinholes after sampling, so cells read as solid shapes rather than scattered noise; ranking then favours connected, few-piece designs. Every number shown is re-measured on the cleaned cell.</p>
-<p><b>Optimize stiffness (SIMP)</b> refines each sample with a few iterations of inverse-homogenization topology optimization — density-filtered for a minimum length scale. This is the "generate-then-optimize" idea: diffusion proposes, topology optimization polishes into a clean, connected, mechanically optimal shape (Sigmund 1994; Andreassen&nbsp;et&nbsp;al.&nbsp;2011). In standard mode it maximizes bulk modulus; in <b>auxetic</b> mode it minimizes C<sub>1122</sub>&nbsp;&minus;&nbsp;&beta;(C<sub>1111</sub>+C<sub>2222</sub>) with enforced symmetry (Sigmund&nbsp;1995) and is kept only if it actually lowers the measured Poisson's ratio — so it can deepen auxeticity but never harm it (a short polish can't create re-entrant geometry from scratch).</p>
-<p><b>Physics guidance</b> folds the same objective <i>into</i> denoising instead of after it (TopoDiff-style; Mazé&nbsp;&amp;&nbsp;Ahmed&nbsp;2023): over the last few DDIM steps the clean-cell estimate is nudged along the stiffness (or, in auxetic mode, the negative-Poisson) gradient — one FE solve per cell per step, volume-preserved. Unlike the post-hoc polish it keeps the batch diverse, but it is slower.</p>
-<p><b>Auxetic targets (&nu; &lt; 0):</b> routed to a second DDPM — a specialist trained on 2,000 FEM-labeled rotating-squares cells, conditioned on [vf,&nbsp;&nu;]. It samples a double batch and ranks by the measured &nu; (the mixed model cannot switch geometry family from a conditioning channel — four retraining attempts confirmed this). In auxetic mode vf control is approximate. Every number shown is homogenized from the generated cell, never assumed.</p>
-</div>
-
-</div>
-
-<div class="right">
-<p id="status">Press Generate.</p>
-<div id="results"></div>
-</div>
-</div>
+<footer class="md-footer">
+    <div class="md-grid">
+        Paper: <a href="paper.pdf">Physics-Guided Generative Design of Metamaterial Unit Cells</a> (PDF)
+        &middot; Matthew Kim, 2026
+    </div>
+</footer>
 
 <script>
 const KE = [

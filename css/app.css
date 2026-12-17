@@ -1,0 +1,300 @@
+/* Metamaterial Generator — app pages (loads after site.css).
+   Three-column layout from the Origami Strain simulator page. */
+
+html, body {
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.md-header,
+.md-footer {
+    flex: 0 0 auto;
+    line-height: 1.6;
+}
+
+.md-footer .md-grid {
+    max-width: none;
+    padding: 0.4rem 16px;
+}
+
+/* Toolbar */
+.sim-toolbar {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 24px;
+    padding: 8px 16px;
+    background: var(--moss-tint);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+    font-size: 14px;
+}
+
+.sim-toolbar a {
+    color: var(--moss);
+    font-weight: 700;
+    padding: 0 3px;
+}
+
+.sim-toolbar a[aria-current="page"] {
+    background: var(--moss);
+    color: #fff;
+}
+
+.sim-toolbar__note {
+    margin-left: auto;
+    color: var(--text-light);
+}
+
+/* Layout */
+.app-main {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.panel-side {
+    width: 280px;
+    min-width: 280px;
+    flex-shrink: 0;
+    overflow-y: auto;
+    padding: 14px 20px;
+}
+
+.panel-side--right {
+    width: 300px;
+    min-width: 300px;
+}
+
+.panel-side__title {
+    margin: 0 0 14px;
+    padding: 0 0 6px;
+    color: var(--moss-dark);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.4;
+    border-bottom: 2px solid var(--moss);
+}
+
+.panel-side__title + .panel-side__title,
+.panel-side * + .panel-side__title {
+    margin-top: 22px;
+}
+
+.param-row {
+    margin-bottom: 14px;
+}
+
+.param-label {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--text);
+}
+
+.sliderInput {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.sliderInput input[type="range"] {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    accent-color: var(--moss);
+}
+
+.param-value {
+    flex-shrink: 0;
+    min-width: 48px;
+    padding: 1px 4px;
+    border: 1px solid rgba(0, 0, 0, 0.3);
+    border-radius: 2px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+/* Segmented buttons */
+.seg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.seg button,
+.btn-classic {
+    padding: 4px 12px;
+    background: #fff;
+    border: 2px solid var(--moss);
+    color: var(--moss);
+    font-family: var(--font);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+
+.seg button:hover,
+.btn-classic:hover,
+.seg button.on {
+    background: var(--moss);
+    color: #fff;
+}
+
+#go {
+    display: block;
+    width: 100%;
+    margin: 18px 0 4px;
+    padding: 8px 12px;
+    background: var(--moss);
+    border: 2px solid var(--moss);
+    color: #fff;
+    font-family: var(--font);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+#go:hover {
+    background: var(--moss-dark);
+    border-color: var(--moss-dark);
+}
+
+#go:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+/* Key and notes */
+.var-num {
+    position: relative;
+    top: -0.45em;
+    margin-left: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--moss);
+}
+
+.var-key__list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--text-light);
+}
+
+.var-key__list li {
+    margin-bottom: 4px;
+}
+
+.var-key__list li::marker {
+    color: var(--moss);
+    font-weight: 700;
+}
+
+.var-key__list b {
+    color: var(--text);
+    font-weight: 600;
+}
+
+.notes {
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--text-light);
+}
+
+.notes p {
+    margin: 0 0 10px;
+}
+
+.notes b {
+    color: var(--text);
+    font-weight: 600;
+}
+
+/* Results */
+.viewport {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+    padding: 14px 20px;
+    border-left: 1px solid var(--moss-line);
+    border-right: 1px solid var(--moss-line);
+}
+
+#status {
+    margin: 0 0 14px;
+    padding: 0 0 6px;
+    color: var(--moss-dark);
+    font-weight: 700;
+    border-bottom: 2px solid var(--moss);
+}
+
+#results .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 14px;
+}
+
+#results .cell {
+    padding: 10px 8px 8px;
+    background: var(--moss-tint);
+    border-top: 4px solid var(--moss-line);
+    font-size: 12.5px;
+    line-height: 1.45;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+#results .cell.best {
+    border-top-color: var(--moss);
+}
+
+#results .cell b {
+    color: var(--moss);
+}
+
+#results .cell canvas {
+    display: block;
+    width: 100%;
+    max-width: 128px;
+    height: auto;
+    margin: 0 auto 8px;
+    image-rendering: pixelated;
+    border: 1px solid var(--text);
+}
+
+.empty-state {
+    margin-top: 40px;
+    color: var(--text-light);
+    text-align: center;
+}
+
+/* Small screens: stack the columns and let the page scroll */
+@media (max-width: 60em) {
+    html, body {
+        height: auto;
+        overflow: auto;
+    }
+    .app-main {
+        flex-direction: column;
+    }
+    .panel-side,
+    .panel-side--right {
+        width: auto;
+        min-width: 0;
+        overflow: visible;
+    }
+    .viewport {
+        border: none;
+        border-top: 1px solid var(--moss-line);
+        border-bottom: 1px solid var(--moss-line);
+        min-height: 50vh;
+    }
+}
