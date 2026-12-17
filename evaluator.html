@@ -37,19 +37,15 @@
         </aside>
         <article class="md-content">
 <h1>Evaluator</h1>
-    <p class="lead">One periodic finite-element homogenization solver scores every design, supplies the gradients for guidance and SIMP, and is checked against an independent code.</p>
+    <p class="lead">I use periodic homogenization to estimate the mechanical properties of a sheet from a single repeating unit cell. The boundary conditions ensure that adjacent copies remain compatible as the sheet deforms. The solver also calculates the stiffness gradients used during sampling and refinement.</p>
 
     <h2 id="homogenization">Homogenization</h2>
-    <p>The solver computes how stiff a large sheet tiled from one cell is, and how its width changes when stretched. It uses a plane-stress model with one 4-node bilinear element per pixel:</p>
-    <ul>
-        <li>Solid: modulus 1, Poisson&rsquo;s ratio 0.3. Void: softened to 10<sup>&minus;3</sup> of the solid modulus.</li>
-        <li>An average strain is applied, and the edges deform periodically so neighbouring cells still fit together.</li>
-        <li>Each <b>evaluator call</b> assembles and factorizes the stiffness matrix once, then solves three unit-strain load cases (stretch in <i>x</i>, stretch in <i>y</i>, shear), which give the homogenized stiffness matrix <b>C</b>.</li>
-    </ul>
+    <p>I model a thin sheet under plane stress, with one four-node bilinear finite element per pixel. The solid has a Young&rsquo;s modulus of 1 and a Poisson&rsquo;s ratio of 0.3. I give empty pixels one thousandth of the solid&rsquo;s stiffness so the solver can handle gaps.</p>
+    <p>I apply three unit strains corresponding to horizontal extension, vertical extension and shear. The three responses determine the homogenized stiffness matrix <b>C</b>. One solver call includes a single assembly and factorization of the finite element stiffness matrix and the solution of all three load cases.</p>
 
     <h2 id="effective-properties">Effective properties</h2>
     <div class="eq"><span><i>E</i> = &frac12;(<i>E<sub>x</sub></i> + <i>E<sub>y</sub></i>),&nbsp;&nbsp; <i>&nu;</i> = &minus;<i>S</i><sub>12</sub> / <i>S</i><sub>11</sub>,&nbsp;&nbsp; <i>K</i> = &frac14;(<i>C</i><sub>1111</sub> + <i>C</i><sub>2222</sub> + 2<i>C</i><sub>1122</sub>)</span><span class="num">(2)</span></div>
-    <p><b>S</b> is the inverse of the 2 &times; 2 block of normal components of <b>C</b>, so <i>E<sub>x</sub></i> = 1/<i>S</i><sub>11</sub> and <i>E<sub>y</sub></i> = 1/<i>S</i><sub>22</sub> are measured with the shear strain held at zero, as in the browser solver.</p>
+    <p>I calculate <b>S</b> by inverting the 2 &times; 2 part of <b>C</b> that describes stretching in the two directions. This holds shear strain at zero. The reciprocals of the two diagonal entries of <b>S</b> give the directional moduli, which I average to get <i>E</i>.</p>
     <table>
         <thead><tr><th>Quantity</th><th>Meaning</th><th>Used for</th></tr></thead>
         <tbody>
@@ -58,21 +54,17 @@
             <tr><td><i>K</i></td><td>Bulk modulus: stiffness under equal biaxial stretch</td><td>The objective that SIMP and physics guidance maximize</td></tr>
         </tbody>
     </table>
-    <p>Refinement maximizes <i>K</i> because it is a single scalar with a known upper bound, while <i>E</i> is what a designer would usually specify. The <a href="benchmark.html">Benchmark</a> reports both.</p>
+    <p>The Generator reports the average directional Young&rsquo;s modulus <i>E</i>. I use the bulk modulus <i>K</i> as the refinement objective because it measures resistance to equal biaxial extension and has a known upper bound at each volume fraction. The benchmark reports both quantities.</p>
 
     <h2 id="hashin-shtrikman-bound">Hashin&ndash;Shtrikman bound</h2>
-    <p><i>K</i>/<i>K</i><sub>HS</sub> divides the bulk modulus by the two-dimensional Hashin&ndash;Shtrikman upper bound (Hashin &amp; Shtrikman 1963) at the cell&rsquo;s volume fraction. It equals 1 for the stiffest physically possible arrangement. In plane stress, the solid has bulk and shear moduli</p>
+    <p>To compare cells containing different amounts of material, I normalize each bulk modulus by the two-dimensional Hashin&ndash;Shtrikman upper bound at the corresponding solid fraction <i>f</i>.</p>
     <div class="eq"><span><i>&kappa;<sub>s</sub></i> = <i>E<sub>s</sub></i> / [2(1 &minus; <i>&nu;<sub>s</sub></i>)],&nbsp;&nbsp; <i>&mu;<sub>s</sub></i> = <i>E<sub>s</sub></i> / [2(1 + <i>&nu;<sub>s</sub></i>)],&nbsp;&nbsp; <i>K</i><sub>HS</sub> = <i>f &kappa;<sub>s</sub> &mu;<sub>s</sub></i> / [(1 &minus; <i>f</i>)<i>&kappa;<sub>s</sub></i> + <i>&mu;<sub>s</sub></i>]</span></div>
-    <p>for solid fraction <i>f</i>. Because <i>K</i> is the energy density under equal biaxial strain, the bound also applies to anisotropic cells. The void is treated as empty, although its softened stiffness raises the bound by about 0.5%. No final design exceeded the bound (the highest ratio was 0.99).</p>
+    <p>The bound applies to equal biaxial strain even when the cell is stiffer in one direction. I treat the holes as empty in this calculation. Including their small numerical stiffness would raise the bound by about 0.5%. The highest ratio I measured in a final design was 0.99.</p>
 
     <h2 id="verification">Verification</h2>
-    <p>Since guidance, SIMP and scoring all use the same solver, an error in it could bias every result. A second homogenization code was written with no shared code: it integrates each element with 2 &times; 2 Gauss quadrature, computes <b>C</b> from the volume-averaged stress, and can divide each pixel into 2 &times; 2 elements.</p>
-    <ul>
-        <li>The primary solver reproduces the solid cell exactly (<i>E</i> = 1.000, &nu; = 0.300). The independent solver does too, and matches a 50% laminate to within 0.04%.</li>
-        <li>On 120 cells from the study, the two differed by a median of 1.1% (raw samples), 0.9% (guided pipeline) and 2.2% (150-iteration cold starts).</li>
-        <li>The gap comes from one convention. The primary solver holds shear strain at zero (2 &times; 2 block), the independent one inverts the full 3 &times; 3 matrix. With the same convention they agree to within 0.01&ndash;0.02%.</li>
-        <li>The convention slightly overstates <i>E</i> for cells with normal&ndash;shear coupling, which is larger for cold starts (median <i>C</i><sub>1112</sub>/<i>C</i><sub>1111</sub> = 0.07) than for pipeline outputs (0.03), so it slightly favors the cold start.</li>
-    </ul>
+    <p>Since the same code guides and scores the designs, I wrote a second solver from scratch. It uses 2 &times; 2 Gauss quadrature, calculates <b>C</b> from average stress and can split each pixel into four elements.</p>
+    <p>Both solvers reproduced the solid sheet exactly. The second also came within 0.04% of the expected result for a half-solid laminate. On 120 study cells, however, the median differences in <i>E</i> were 1.1% for raw samples, 0.9% for guided designs and 2.2% for the 150-iteration references.</p>
+    <p>The two implementations differed in their treatment of shear. The primary solver constrains shear strain to zero, while the independent solver inverts the full 3 &times; 3 matrix and allows shear deformation under uniaxial loading. Applying the same convention reduced the discrepancy to 0.01&ndash;0.02%. Constraining shear raised <i>E</i> slightly more for the reference cells because they exhibited stronger coupling between extension and shear.</p>
     <table>
         <thead><tr><th>Headline unguided comparison</th><th>Ratio at 9 calls</th><th>Ratio at 15 calls</th><th>Cells &ge; reference</th></tr></thead>
         <tbody>
@@ -80,7 +72,7 @@
             <tr><td>Same, mesh refined two-fold</td><td>0.99</td><td>1.03</td><td>130 / 240</td></tr>
         </tbody>
     </table>
-    <p>Doubling the mesh lowered <i>E</i> by similar amounts for the guided pipeline (4.1%) and its cold starts (3.9%), so the comparisons are robust to solver details and mesh size.</p>
+    <p>Doubling the mesh resolution in both directions reduced <i>E</i> by 4.1% for the guided designs and 3.9% for their paired references. The similar reductions had little effect on the relative stiffness of the two groups.</p>
         </article>
     </div>
 </div>

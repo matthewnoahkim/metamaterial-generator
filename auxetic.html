@@ -39,43 +39,35 @@
         </aside>
         <article class="md-content">
 <h1>Auxetic</h1>
-    <p class="lead">A specialist diffusion model proposes rotating-squares cells, and a short SIMP refinement makes them reliably auxetic, with a single weight that trades auxeticity for stiffness.</p>
+    <p class="lead">An auxetic cell expands laterally under tension, giving it a negative Poisson&rsquo;s ratio, <i>&nu;</i>. I trained a separate diffusion model on rotating squares and examined how the relative weight assigned to axial stiffness during refinement affected lateral expansion.</p>
 
     <h2 id="raw-samples">Raw samples</h2>
-    <p>The auxetic specialist learned the rotating-squares geometry, but its raw samples are only weakly auxetic. Across 48 cells from 3 sample seeds, the median &nu; was &minus;0.025 and only 54% had &nu; &lt; 0. The hinges between squares often fail, and only 21% of raw samples had a component spanning both periodic directions, so optimization is needed.</p>
+    <p>The generated cells reproduced the square geometry, but the hinges between neighboring squares were often disconnected. Across 48 samples generated with three random seeds, 21% contained a solid region spanning both periodic directions. Before refinement, 54% of cells had a negative Poisson&rsquo;s ratio and the median <i>&nu;</i> was &minus;0.025.</p>
 
     <h2 id="auxetic-objective">Auxetic objective</h2>
-    <p>SIMP minimizes the coupling stiffness relative to the axial stiffnesses (Sigmund 1995), with a weight &beta; on stiffness retention (unrelated to the Heaviside &beta; of the cold start), a filter radius of 1.5 pixels and four-fold mirror symmetry:</p>
+    <p>For auxetic refinement, I minimize an objective that combines the coupling stiffness between the two axes with the axial stiffnesses. Increasing <i>&beta;</i> gives greater weight to retaining axial stiffness. The symbol <i>&beta;</i> here denotes an objective weight and is independent of the projection parameter used in the cold-start benchmark.</p>
     <div class="eq"><span>minimize&nbsp;&nbsp; <i>J</i><sub>lin</sub> = <i>C</i><sub>1122</sub> &minus; <i>&beta;</i> &middot; (<i>C</i><sub>1111</sub> + <i>C</i><sub>2222</sub>)</span><span class="num">(3)</span></div>
-    <p>To test whether the problem below comes from the two terms having different scales, a dimensionless version was also tried:</p>
+    <p>I used four-fold mirror symmetry and a filter radius of 1.5 pixels. I also tried dividing the coupling term by the mean axial stiffness to see how much the relative sizes of the terms mattered.</p>
     <div class="eq"><span>minimize&nbsp;&nbsp; <i>J</i><sub>norm</sub> = <i>C</i><sub>1122</sub> / <i>C&#772;</i> &minus; <i>&beta;</i> &middot; ln <i>C&#772;</i>,&nbsp;&nbsp; <i>C&#772;</i> = &frac12;(<i>C</i><sub>1111</sub> + <i>C</i><sub>2222</sub>)</span><span class="num">(4)</span></div>
 
     <h2 id="a-weighting-error">A weighting error</h2>
-    <p>With &beta; = 0.5, the cells became <em>non</em>-auxetic (median &nu; = +0.12 after 30 iterations), so the keep-if-better rule discarded every result.</p>
-    <p>The gradients were not at fault: they matched central finite differences to a relative error of 5 &times; 10<sup>&minus;8</sup> at every &beta; tested (0, 0.1, 0.2, 0.3, 0.5), and 7 &times; 10<sup>&minus;8</sup> for the scale-free objective. The problem was the weighting. The stiffness term grows much faster than the coupling term, and above some &beta; it dominates, making cells stiffer and less auxetic. A finite-difference check cannot catch this, because it only confirms that the optimizer correctly follows the objective it was given.</p>
-    <ul>
-        <li><b>&beta; = 0</b>: SIMP rebuilds the thin hinges and the stretched cell widens strongly (&nu; = &minus;0.65 in the example cell).</li>
-        <li><b>&beta; = 0.3</b>: the hinges thicken into a stiffer grid that widens less.</li>
-        <li><b>&beta; = 0.5</b>: the cell becomes a plain grid and narrows when stretched.</li>
-    </ul>
+    <p>With <i>&beta;</i> = 0.5, the median Poisson&rsquo;s ratio increased to +0.12 after 30 SIMP iterations. None of the 48 refined designs met the acceptance criteria of a lower Poisson&rsquo;s ratio and retained connectivity.</p>
+    <p>I checked the gradients against central finite differences at <i>&beta;</i> values of 0, 0.1, 0.2, 0.3 and 0.5. Relative errors were within 5 &times; 10<sup>&minus;8</sup> for the linear objective and 7 &times; 10<sup>&minus;8</sup> for the normalized version.</p>
+    <p>The stiffness term grew faster than the coupling term during optimization. At higher weights, the objective could therefore decrease even as the cell became less auxetic. In the example shown, <i>&beta;</i> = 0 restored thin hinges and produced <i>&nu;</i> = &minus;0.65. At <i>&beta;</i> = 0.3, thicker hinges restricted rotation. At <i>&beta;</i> = 0.5, the resulting grid contracted laterally under tension.</p>
 
     <h2 id="stiffness-trade-off">Stiffness trade-off</h2>
     <figure class="fig fig-narrow">
 <svg viewBox="0 0 560 280" role="img" aria-label="Median Poisson ratio against stiffness weight"><rect x="80" y="30.0" width="430" height="42.2" fill="#eef1e5"/><text x="88" y="46.0" class="t-xs" fill="#5f6650">not auxetic (ν &gt; 0)</text><line x1="80" y1="30.0" x2="510" y2="30.0" stroke="#e1e5d6"/><text x="72" y="34.0" text-anchor="end" class="t-xs">+0.2</text><line x1="80" y1="72.2" x2="510" y2="72.2" stroke="#9aa08c"/><text x="72" y="76.2" text-anchor="end" class="t-xs">+0.0</text><line x1="80" y1="114.4" x2="510" y2="114.4" stroke="#e1e5d6"/><text x="72" y="118.4" text-anchor="end" class="t-xs">-0.2</text><line x1="80" y1="156.7" x2="510" y2="156.7" stroke="#e1e5d6"/><text x="72" y="160.7" text-anchor="end" class="t-xs">-0.4</text><line x1="80" y1="198.9" x2="510" y2="198.9" stroke="#e1e5d6"/><text x="72" y="202.9" text-anchor="end" class="t-xs">-0.6</text><text x="80.0" y="242" text-anchor="middle" class="t-xs">0</text><text x="166.0" y="242" text-anchor="middle" class="t-xs">0.1</text><text x="252.0" y="242" text-anchor="middle" class="t-xs">0.2</text><text x="338.0" y="242" text-anchor="middle" class="t-xs">0.3</text><text x="424.0" y="242" text-anchor="middle" class="t-xs">0.4</text><text x="510.0" y="242" text-anchor="middle" class="t-xs">0.5</text><path d="M 80.0 198.9 L 166.0 175.7 L 252.0 152.4 L 338.0 108.1 L 510.0 46.9" fill="none" stroke="#4a5d23" stroke-width="2.5"/><g class="bar"><title>β = 0: median ν = -0.60</title><circle cx="80.0" cy="198.9" r="5" fill="#4a5d23"/></g><text x="89.0" y="214.9" class="t-xs">-0.60</text><g class="bar"><title>β = 0.1: median ν = -0.49</title><circle cx="166.0" cy="175.7" r="5" fill="#4a5d23"/></g><text x="175.0" y="191.7" class="t-xs">-0.49</text><g class="bar"><title>β = 0.2: median ν = -0.38</title><circle cx="252.0" cy="152.4" r="5" fill="#4a5d23"/></g><text x="261.0" y="168.4" class="t-xs">-0.38</text><g class="bar"><title>β = 0.3: median ν = -0.17</title><circle cx="338.0" cy="108.1" r="5" fill="#4a5d23"/></g><text x="347.0" y="124.1" class="t-xs">-0.17</text><g class="bar"><title>β = 0.5: median ν = +0.12</title><circle cx="510.0" cy="46.9" r="5" fill="#4a5d23"/></g><text x="519.0" y="62.9" class="t-xs">+0.12</text><text x="295" y="266" text-anchor="middle" class="t-s">Stiffness-retention weight β</text><text x="22" y="130" text-anchor="middle" class="t-s" transform="rotate(-90 22 130)">Median ν</text></svg>
 <figcaption>Median Poisson&rsquo;s ratio of 48 cells (3 seeds) after 30 SIMP iterations with the linear objective, against the stiffness weight &beta;. Over the same range, median stiffness rises from 0.10 to 0.34. Hover a point for its value.</figcaption>
 </figure>
-    <p>The change across all 48 cells is smooth, so the sweep gives a set of operating points rather than one answer:</p>
-    <ul>
-        <li><b>&beta; = 0</b>: the strongest auxetic response (&nu; &asymp; &minus;0.6) at the lowest stiffness, for uses that value lateral expansion over stiffness, such as some impact liners.</li>
-        <li><b>&beta; = 0.3</b>: more than double the stiffness with a moderate &nu; &asymp; &minus;0.17, for uses that also need stiffness, such as some stent designs.</li>
-    </ul>
-    <p>Neither application was tested here.</p>
+    <p>I refined all 48 cells for 30 iterations at each of five stiffness weights. As <i>&beta;</i> increased from 0 to 0.5, median <i>&nu;</i> rose from &minus;0.60 to +0.12 and median stiffness increased from 0.10 to 0.34. At <i>&beta;</i> = 0.3, median stiffness was more than twice its value at <i>&beta;</i> = 0, while the cells retained a median <i>&nu;</i> of &minus;0.17.</p>
 
     <h2 id="deployed-setting">Deployed setting</h2>
-    <p>The Generator uses &beta; = 0 with 6 iterations and keeps a result only if it lowers &nu; and the cell stays connected (8 evaluations, including the two scoring evaluations). It produced auxetic cells spanning both periodic directions in all 48 cases, with median &nu; = &minus;0.57 (all at or below &minus;0.45) and median stiffness 0.11.</p>
+    <p>The browser Generator uses <i>&beta;</i> = 0 to favor lateral expansion. It performs six SIMP iterations and retains the refined geometry only if <i>&nu;</i> decreases and the cell remains connected. Evaluating the initial and final geometries brings the total cost to eight solver calls per cell.</p>
+    <p>All 48 final cells spanned both directions and had <i>&nu;</i> at or below &minus;0.45. Median <i>&nu;</i> was &minus;0.57 and median stiffness was 0.11.</p>
 
     <h2 id="scale-free-objective">Scale-free objective</h2>
-    <p>The dimensionless objective removed the sign change: cells were auxetic at every &beta; (&nu; from &minus;0.61 to &minus;0.74). But stiffness stayed between 0.06 and 0.10 whatever &beta; was, so the controllable trade-off was lost. The linear objective was kept, with &beta; chosen from the sweep. The broader lesson: a correct gradient does not guarantee a correct objective, so multi-term weights should be swept before use.</p>
+    <p>With the normalized objective, median <i>&nu;</i> ranged from &minus;0.74 to &minus;0.61 across the weights tested. Median stiffness remained between 0.06 and 0.10. I retained the linear objective because it provided a wider range of stiffness values while preserving a negative median Poisson&rsquo;s ratio at weights up to 0.3.</p>
         </article>
     </div>
 </div>

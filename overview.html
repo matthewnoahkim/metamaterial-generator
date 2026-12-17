@@ -38,23 +38,16 @@
         </aside>
         <article class="md-content">
 <h1>Overview</h1>
-    <p class="lead">A small conditional diffusion model proposes a periodic metamaterial unit cell for a requested volume fraction and stiffness (or Poisson&rsquo;s ratio), and a few physics-based corrections finish it, using far fewer simulations than topology optimization from scratch.</p>
-
-    <div class="admonition">
-        <p><b>Summary.</b> Across 240 paired designs, the diffusion prior plus plain SIMP refinement reached a median of 95% of the stiffness of a 150-iteration cold-start optimization in <b>7 solver calls</b>, compared with 100 for a standard schedule and 21 for the best schedule I could tune. A simple square lattice refined with the same budget was stiffer still, so the prior&rsquo;s real advantage is quickly producing <b>many distinct, near-optimal cells</b>.</p>
-    </div>
+    <p class="lead">I evaluated whether a diffusion model could reduce the number of finite element simulations required to design stiff metamaterial unit cells. The model generates an initial geometry for a specified volume fraction and stiffness class. A topology optimization algorithm then redistributes the material to increase stiffness.</p>
+    <p>For each of 240 designs, I compared the effective Young&rsquo;s modulus with that of a reference cell optimized for 150 iterations at the same volume fraction. With a diffusion-generated starting geometry, the median stiffness ratio reached 95% after 7 solver calls. The fastest cold-start schedule I tested required 21 solver calls to reach the same threshold. At a resolution of 32 &times; 32 pixels, the corresponding runtimes were 0.58 and 0.62 seconds per cell.</p>
 
     <h2 id="motivation">Motivation</h2>
-    <p>Mechanical metamaterials get their properties from the geometry of a repeating unit cell rather than from their chemistry. The same polymer or metal can be made stiff and light for aerospace panels, soft and energy-absorbing for helmets, or <em>auxetic</em> (negative Poisson&rsquo;s ratio, widening when stretched) for stents and impact protection. Since 3D printing can make almost any cell, design has become the bottleneck.</p>
-    <p>The standard design method is inverse homogenization (Sigmund 1994, 1995): the cell is a grid of densities, a periodic finite-element solve gives its effective stiffness, and the densities are updated from the sensitivities. A robust optimizer with density filtering and Heaviside projection usually needs 100&ndash;150 solves per design. That adds up quickly:</p>
-    <ul>
-        <li>A <b>functionally graded</b> implant or panel may need thousands of different cells.</li>
-        <li>An <b>interactive design tool</b> should answer in about one second.</li>
-        <li>Each solve becomes far more expensive at <b>high resolution and in 3D</b>.</li>
-    </ul>
+    <p>In an earlier project, I studied how changing the folds in an origami sheet affected its stiffness. I would choose a crease pattern and use finite element analysis to predict how the sheet would deform under load. For this project, I wanted to work in the opposite direction. Given a target stiffness and a fixed amount of material, I wanted to generate several geometries that could meet those requirements.</p>
+    <p>For a periodic metamaterial, the geometry I needed to design was a single repeating unit cell. I could specify the fraction of the cell occupied by solid material (the volume fraction) and use topology optimization to redistribute that material. In my reference implementation, each design required 150 finite element simulations.</p>
+    <p>What interested me was how much of that work the optimizer had to repeat. Even when I requested several cells at the same volume fraction and stiffness, each optimization began with a nearly uniform distribution of material. I wanted to see whether a diffusion model could learn enough about the geometry of stiff cells to give the optimizer a better starting point each time.</p>
 
     <h2 id="approach">Approach</h2>
-    <p>A deep generative model can suggest a good cell directly, but its designs still need correction. This project asks how close a conditional diffusion model gets to the stiffness of a 150-iteration cold start with only a few corrections, and therefore how many simulation calls it saves.</p>
+    <p>I trained a diffusion model on procedurally generated geometries and tested two ways of refining its predictions. In the first, I applied topology optimization after sampling. In the second, I also used stiffness gradients to guide the final stages of sampling. I counted solver calls during both sampling and refinement.</p>
     <figure class="fig">
 <svg viewBox="-4 0 966 146" role="img" aria-label="Generate-then-correct pipeline"><defs>
   <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d2114"/></marker>
@@ -62,13 +55,10 @@
 </defs><g><rect x="0" y="20" width="170" height="78" rx="3" fill="#eef1e5" stroke="#4a5d23" stroke-width="1.5"/><text x="85" y="52" text-anchor="middle" class="t-b">Request</text><text x="85" y="74" text-anchor="middle" class="t-s">vf + stiffness or ν</text></g><g><rect x="196" y="20" width="170" height="78" rx="3" fill="#eef1e5" stroke="#4a5d23" stroke-width="1.5"/><text x="281" y="52" text-anchor="middle" class="t-b">Diffusion sample</text><text x="281" y="74" text-anchor="middle" class="t-s">40 DDIM steps</text></g><line x1="173" y1="59" x2="191" y2="59" stroke="#1d2114" stroke-width="1.5" marker-end="url(#ah)"/><g><rect x="392" y="20" width="170" height="78" rx="3" fill="#eef1e5" stroke="#4a5d23" stroke-width="1.5"/><text x="477" y="52" text-anchor="middle" class="t-b">Physics guidance</text><text x="477" y="74" text-anchor="middle" class="t-s">12 solver calls</text></g><line x1="369" y1="59" x2="387" y2="59" stroke="#1d2114" stroke-width="1.5" marker-end="url(#ah)"/><g><rect x="588" y="20" width="170" height="78" rx="3" fill="#eef1e5" stroke="#4a5d23" stroke-width="1.5"/><text x="673" y="52" text-anchor="middle" class="t-b">Despeckle</text><text x="673" y="74" text-anchor="middle" class="t-s">no solver calls</text></g><line x1="565" y1="59" x2="583" y2="59" stroke="#1d2114" stroke-width="1.5" marker-end="url(#ah)"/><g><rect x="784" y="20" width="170" height="78" rx="3" fill="#eef1e5" stroke="#4a5d23" stroke-width="1.5"/><text x="869" y="52" text-anchor="middle" class="t-b">SIMP refinement</text><text x="869" y="74" text-anchor="middle" class="t-s">5 solver calls</text></g><line x1="761" y1="59" x2="779" y2="59" stroke="#1d2114" stroke-width="1.5" marker-end="url(#ah)"/><path d="M 869 98 C 869 130, 673 130, 673 100" fill="none" stroke="#4a5d23" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ahm)"/><text x="771" y="136" text-anchor="middle" class="t-s" fill="#4a5d23">despeckle after every iteration</text><text x="379" y="136" text-anchor="middle" class="t-s" fill="#4a5d23">optional: the unguided pipeline skips this step</text></svg>
 <figcaption>The generate-then-correct pipeline. Every step that calls the periodic homogenization solver is counted. The <i>guided pipeline</i> uses all steps (17 calls); the <i>unguided pipeline</i> skips physics guidance.</figcaption>
 </figure>
-    <ul>
-        <li><a href="model.html">Model</a>: training data, the 2M-parameter U-Net, classifier-free guidance and conditioning.</li>
-        <li><a href="evaluator.html">Evaluator</a>: the periodic homogenization solver that scores and refines every design.</li>
-        <li><a href="refinement.html">Refinement</a>: physics guidance, despeckling and SIMP, and what each one adds.</li>
-    </ul>
+    <p>The <a href="model.html"><b>Model</b></a> page covers how I generated the training data. <a href="evaluator.html"><b>Evaluator</b></a> explains how I measure stiffness, and <a href="refinement.html"><b>Refinement</b></a> shows what changes as the optimizer edits a cell.</p>
 
     <h2 id="key-results">Key results</h2>
+    <p>For each method, I measured the number of solver calls required for the median ratio of effective Young&rsquo;s modulus to its paired reference value to reach 0.95. I measured runtime separately to account for the cost of generating each initial geometry.</p>
     <table>
         <thead><tr><th>Question</th><th>Finding</th></tr></thead>
         <tbody>
@@ -80,18 +70,13 @@
             <tr><td>Auxetic design</td><td>Auxetic, connected cells in all 48 tested cases (median &nu; = &minus;0.57)</td></tr>
         </tbody>
     </table>
-    <p>Details are in <a href="benchmark.html">Benchmark</a> and <a href="auxetic.html">Auxetic</a>.</p>
+    <p>The <a href="benchmark.html"><b>Benchmark</b></a> page covers stiffness and design variety. <a href="auxetic.html"><b>Auxetic</b></a> covers a separate experiment with cells that widen when stretched.</p>
 
     <h2 id="contributions">Contributions</h2>
-    <ul>
-        <li>A <b>generate-then-correct pipeline</b> benchmarked on 240 cells against volume-matched cold-start optimization, counting every solve, with the baseline schedule varied to show how much the speedup depends on tuning.</li>
-        <li>A comparison of <b>physics guidance against SIMP</b> at equal simulation budget, and of the learned prior against <b>simple initializations</b> (a square lattice and retrieved training cells).</li>
-        <li>Measurements of <b>geometric diversity</b>, with pixel distances to the training set as evidence against copying.</li>
-        <li>A controllable <b>auxetic design route</b>, including the diagnosis of a weighting error that flipped the sign of Poisson&rsquo;s ratio, verified with an independent solver.</li>
-    </ul>
+    <p>I compared diffusion-generated starting geometries with two simpler alternatives, a square lattice and cells retrieved from the training set. After 15 refinement iterations, the square lattice exceeded the reference stiffness in all 240 comparisons. At each volume fraction, the lattice produced a single geometry. The diffusion model produced multiple geometries with similar stiffness, so I also measured how much the designs differed within each batch.</p>
 
     <h2 id="try-it">Try it</h2>
-    <p>The <a href="index.html">Generator</a> runs both diffusion models, the solver, physics guidance and SIMP refinement in your browser, with no installation. A <a href="procedural/index.html">procedural generator</a> uses the same evaluator with no model download.</p>
+    <p>In the <a href="index.html"><b>Generator</b></a>, choose a volume fraction and stiffness class, then generate a few cells with the same settings to compare their shapes. Both models and the simulations run in your browser. The <a href="procedural/index.html">procedural option</a> uses the same solver and skips the model download.</p>
         </article>
     </div>
 </div>

@@ -38,39 +38,25 @@
         </aside>
         <article class="md-content">
 <h1>Limitations</h1>
-    <p class="lead">The results are computational, two-dimensional and low-resolution, and the stiffness benchmark turned out to have simple near-optimal answers.</p>
+    <p class="lead">The benchmark measures computational performance for two-dimensional unit cells at a resolution of 32 &times; 32 pixels. At this resolution, generating the initial geometry took nearly as long as the 14 solver calls saved relative to the tuned cold start.</p>
 
     <h2 id="scope">Scope</h2>
-    <ul>
-        <li>All designs were 2D, binary and 32 &times; 32, with linear elasticity and plane stress, so solves were cheap and fewer calls saved little time. The key next step is a benchmark at 64 &times; 64 and in 3D, although early higher-resolution samples were of low quality.</li>
-        <li>The prior was trained only on simple procedural geometries, and could improve by training on optimized cells.</li>
-        <li>Guidance and SIMP optimize one property at a time, so combined targets (for example stiffness <em>and</em> &nu;) cannot be requested.</li>
-        <li>The bulk-modulus benchmark has simple near-optimal solutions, so an objective without a known simple optimum would be a stronger test of the learned prior.</li>
-    </ul>
+    <p>I assumed linear elasticity and plane stress throughout the study. Early attempts at higher resolutions produced lower-quality samples. I have yet to benchmark runtime and stiffness at 64 &times; 64 resolution or in three dimensions.</p>
+    <p>The training data included only procedurally generated geometries. Training on optimized cells could change the quality of the initial designs. The stiffness objective also admits a simple square lattice solution close to the theoretical bulk modulus bound, limiting what this benchmark can establish about more complex design problems.</p>
 
     <h2 id="conditioning">Conditioning</h2>
-    <ul>
-        <li>The &lsquo;medium stiffness&rsquo; class does not work.</li>
-        <li>Only volume fractions of about 0.37 to 0.57 can be reached. Conditioning on a continuous stiffness target may fix both.</li>
-    </ul>
+    <p>The model reliably produced volume fractions between approximately 0.37 and 0.57. The medium and low stiffness classes yielded similar results. A continuous stiffness input could provide finer control, although I have yet to test it. The current model cannot independently specify both stiffness and Poisson&rsquo;s ratio in a single request.</p>
 
     <h2 id="statistics">Statistics</h2>
-    <ul>
-        <li>The cold-start schedule sweep used one set of 48 cells, although the chosen schedule was then checked on all 240.</li>
-        <li>All results came from one trained model, so variation between training runs was not measured.</li>
-        <li>Model selection used the same volume-fraction range as the evaluation, with different seeds.</li>
-    </ul>
+    <p>I selected the cold-start schedule using 48 of the 240 cells. The selected schedule reached the 95% stiffness threshold after 21 solver calls on the full dataset and independently on the 192 cells excluded from tuning.</p>
+    <p>Model selection and evaluation used different random seeds over the same range of volume fractions. All stiffness experiments used one trained model, so the results do not quantify variation across independent training runs.</p>
 
     <h2 id="manufacturability">Manufacturability</h2>
-    <p>Connectivity and piece counts are only grid-level proxies for manufacturability. No minimum feature size was enforced, stress concentrations were not analyzed, and no samples were printed. Printing stiff and auxetic cells and testing them in tension and compression would be the natural next step, and the first physical experiment in this project.</p>
+    <p>A hinge one pixel wide can satisfy the numerical connectivity test. Its physical strength depends on the dimensions, material and fabrication process. I did not impose a minimum feature size, analyze stress concentrations or fabricate specimens. Tensile and compression tests on printed cells would allow a direct comparison between measured and simulated deformation.</p>
 
     <h2 id="conclusions">Conclusions</h2>
-    <ul>
-        <li>A learned prior greatly reduces the number of solves compared with optimizing from scratch, but the size of the saving depends heavily on how well the baseline is tuned (about 3&times; to 14&times;).</li>
-        <li>For this stiffness objective, a simple lattice is an even better starting point, so the prior&rsquo;s real advantage is producing many distinct, near-optimal cells quickly. That suits interactive design tools and graded parts that need thousands of different cells.</li>
-        <li>Generative design methods should be compared against tuned and simple baselines, since weak baselines can overstate their benefit. Pairing each design with a volume-matched cold start, counting all solves, varying the baseline and including simple initializations is a protocol that applies to any generate-then-refine method.</li>
-    </ul>
-    <p>The full study, figures and references are in the <a href="paper.pdf">paper (PDF)</a>.</p>
+    <p>For the stiffness objective studied here, a refined square lattice exceeded the reference stiffness in all 240 comparisons. The diffusion model produced a wider range of geometries than cold-start optimization while approaching the reference stiffness. Its practical value depends on whether the design problem requires multiple distinct layouts at a given volume fraction.</p>
+    <p>The <a href="paper.pdf"><b>paper</b></a> includes the full study, figures and references.</p>
         </article>
     </div>
 </div>

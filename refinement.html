@@ -38,23 +38,20 @@
         </aside>
         <article class="md-content">
 <h1>Refinement</h1>
-    <p class="lead">Raw diffusion samples have the right layout but are weak and fragmented. Three correction steps, each scored by the same solver, turn them into connected, near-optimal cells.</p>
+    <p class="lead">I evaluated three ways to improve the generated cells. Physics guidance modifies the geometry during sampling, despeckling removes isolated material, and topology optimization redistributes material after sampling. I measured each step&rsquo;s effect on stiffness and connectivity separately.</p>
 
     <h2 id="physics-guidance">Physics guidance</h2>
-    <p>Like TopoDiff (Maz&eacute; &amp; Ahmed 2023), but using the exact solver gradient instead of a surrogate model, guidance steers sampling during the last 12 of 40 DDIM steps:</p>
-    <ul>
-        <li>Compute the gradient of <i>K</i> with respect to each pixel density of the current clean estimate.</li>
-        <li>Center it, divide by its largest magnitude, multiply by a step size of 0.25, and add it to the clean estimate.</li>
-        <li>The update is zero-mean, so material is only moved around, never added. One evaluation per step gives 12 per cell.</li>
-    </ul>
+    <p>During the final 12 of 40 DDIM steps, I use the finite element solver to calculate the gradient of the bulk modulus <i>K</i> with respect to each pixel density. I evaluate this gradient on the model&rsquo;s current estimate of the noise-free cell.</p>
+    <p>I subtract the mean gradient, normalize the result by its largest absolute value and apply a step size of 0.25. The resulting density changes sum to zero, preserving the total amount of material during the update. Each guided step requires one solver call, for a total of 12 calls per cell.</p>
 
     <h2 id="despeckling">Despeckling</h2>
-    <p>A periodic union-find removes solid pieces smaller than 6 pixels and fills one-pixel holes. It costs no solver calls and removes rather than adds material, so it gives no design a material advantage.</p>
+    <p>I group neighboring solid pixels, including neighbors across opposite edges, using union-find. I remove groups smaller than six pixels and fill holes that are only one pixel wide and one pixel tall. This takes no simulations.</p>
 
     <h2 id="simp-refinement">SIMP refinement</h2>
-    <p>Inverse-homogenization topology optimization (Sigmund 1994) with a penalized density (<i>p</i> = 3), a cone density filter of radius 2 pixels (Bruns &amp; Tortorelli 2001), an optimality-criteria update with move limit 0.2, and <i>K</i> as the objective. Its gradient follows from the element energies <i>w</i> of the three unit-strain solutions, so no extra adjoint solve is needed:</p>
+    <p>After sampling, I refine the continuous density field using solid isotropic material with penalization (SIMP). Each pixel initially has a density between zero and one. A penalization exponent of 3 reduces the stiffness contribution of intermediate densities, favoring a clearer separation between solid and void. I hold the volume fraction fixed throughout refinement.</p>
+    <p>I smooth densities with a cone filter of radius two pixels and use an optimality-criteria update that can change each density by at most 0.2 per iteration. I calculate the gradient of <i>K</i> from the element energies of the three load cases I already solved.</p>
     <div class="eq"><span>&part;<i>K</i> / &part;<i>&rho;<sub>e</sub></i> = <i>p</i>(1 &minus; <i>&epsilon;</i>)<i>&rho;<sub>e</sub></i><sup><i>p</i>&minus;1</sup>(<i>w</i><sub>11</sub> + <i>w</i><sub>22</sub> + 2<i>w</i><sub>12</sub>)<sub><i>e</i></sub> / (4<i>N</i>)</span></div>
-    <p>where <i>&epsilon;</i> = 10<sup>&minus;3</sup> is the void stiffness and <i>N</i> the number of elements. The same gradient, evaluated on the clean estimate, drives guidance. SIMP starts from the model&rsquo;s continuous density field, holds the volume fraction fixed, and costs one evaluation per iteration. For scoring, each iterate is thresholded at the starting volume fraction and despeckled.</p>
+    <p>Here <i>&epsilon;</i> is the stiffness assigned to empty pixels (10<sup>&minus;3</sup>), and <i>N</i> is the number of elements. I use this same gradient for physics guidance. Each SIMP update takes one solver call. To score an intermediate design, I convert it to solid and empty pixels at the starting volume fraction and clean up small pieces.</p>
 
     <h2 id="stage-by-stage">Stage by stage</h2>
     <figure class="fig">
@@ -78,16 +75,14 @@
             <tr><td>Reference, unguided sample vf</td><td>150</td><td>0.214 [0.183, 0.262]</td><td>0.92</td><td>1.00</td><td>78%</td><td>78%</td></tr>
         </tbody>
     </table>
-    <p><i>Pieces</i> is the mean number of separate solid regions. <i>Spans</i> is the share of cells with one solid component wrapping around both periodic directions; <i>single</i> is the share whose solid is entirely that one component. Every refined cell spanned, compared with 60% of raw samples and 88% of 150-iteration cold starts. Batch medians of the final <i>E</i> ranged only from 0.205 to 0.227.</p>
-    <p>A good cell puts its material in a continuous network of walls that carry load. Raw samples typically show two defects: <b>floating islands</b> that add mass but carry nothing, and <b>thin necks</b> that concentrate strain. Refinement removes the islands, thickens the walls and spreads strain energy around closed loops.</p>
+    <p><i>Pieces</i> reports the mean number of separate solid regions per cell. <i>Spans</i> reports the percentage of cells with a continuous path through the same solid region around both periodic directions. <i>Single</i> requires that this region contain all solid pixels. I test connectivity through shared pixel edges, including across periodic boundaries.</p>
+    <p>After guidance, all 240 cells contained a region spanning both directions, but only 6% consisted entirely of that region. The fraction of single-piece cells increased to 87% after one SIMP iteration and 95% after five iterations.</p>
+    <p>In the raw cells, strain energy tends to concentrate in narrow sections of wall. As those sections thicken, more of the surrounding loop carries the load.</p>
 
     <h2 id="value-of-guidance">Value of guidance</h2>
-    <p>At the same number of SIMP iterations, a guided start beats an unguided one in all 240 pairs after 1 iteration, 170 after 5, and only 125 after 15, even though guided samples hold slightly more material (median +0.015 vf).</p>
-    <p>Counting the cost of guidance reverses this. With 15 calls, the unguided pipeline reached a median <i>E</i> of 0.223 and the guided pipeline 0.213 (12 guidance calls plus 3 SIMP iterations). Each guidance call nudges a noisy intermediate image, whereas each SIMP call updates a real design.</p>
-    <ul>
-        <li>Guidance still gives an <b>instant preview</b>, raising a sample from 22% to 67% of the bound.</li>
-        <li>For stiffness requests it is most efficient to skip guidance and run about <b>10 SIMP iterations</b> (median 0.218 in 10 calls).</li>
-    </ul>
+    <p>At equal numbers of SIMP iterations, guided designs were stiffer in 240 of 240 pairs after one iteration, 170 pairs after five iterations and 125 pairs after 15 iterations. The guided designs also contained slightly more material, with a median paired difference in volume fraction of 0.015.</p>
+    <p>Each guided design required 12 additional solver calls during sampling. With a fixed budget of 15 calls per cell, the guided method could complete three SIMP iterations and achieved a median <i>E</i> of 0.213. The unguided method completed 15 SIMP iterations and achieved a median <i>E</i> of 0.223.</p>
+    <p>Before SIMP refinement, guidance increased the median bulk modulus from 22% to 67% of the Hashin&ndash;Shtrikman bound. For the final design, allocating the available calls to SIMP was more efficient. Ten unguided SIMP iterations yielded a median <i>E</i> of 0.218.</p>
         </article>
     </div>
 </div>
