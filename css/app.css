@@ -73,12 +73,10 @@ body {
 
 .panel-side__title {
     margin: 0 0 14px;
-    padding: 0 0 6px;
     color: var(--moss-dark);
     font-size: 14px;
     font-weight: 700;
     line-height: 1.4;
-    border-bottom: 2px solid var(--moss);
 }
 
 .panel-side__title + .panel-side__title,
@@ -230,10 +228,8 @@ body {
 
 #status {
     margin: 0 0 14px;
-    padding: 0 0 6px;
     color: var(--moss-dark);
     font-weight: 700;
-    border-bottom: 2px solid var(--moss);
 }
 
 #results .grid {

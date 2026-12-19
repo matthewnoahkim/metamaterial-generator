@@ -29,10 +29,14 @@
                 <a class="md-toc__title" href="#">Model</a>
                 <ul>
                 <li><a href="#datasets">Datasets</a></li>
+                <li><a href="#first-model">First model</a></li>
                 <li><a href="#architecture">Architecture</a></li>
                 <li><a href="#sampling">Sampling</a></li>
+                <li><a href="#browser-export">Browser export</a></li>
                 <li><a href="#conditioning">Conditioning</a></li>
+                <li><a href="#control-experiment">Control experiment</a></li>
                 <li><a href="#conditioning-accuracy">Conditioning accuracy</a></li>
+                <li><a href="#published-results">Published results</a></li>
                 <li><a href="#novelty">Novelty</a></li>
                 </ul>
             </nav>
@@ -52,6 +56,10 @@
     </table>
     <p>I initially included cells with inward-sloping walls because I expected them to expand laterally under tension. Their simulated Poisson&rsquo;s ratio was approximately +0.23, indicating lateral contraction, so I removed their auxetic labels. Only 0.3% of the standard dataset exhibited a negative Poisson&rsquo;s ratio. To obtain more auxetic examples, I generated a separate dataset of hinged squares that rotate in opposite directions under tension.</p>
 
+    <h2 id="first-model">First model</h2>
+    <p>Before the diffusion model, I trained a conditional variational autoencoder (VAE) on the standard dataset. It reconstructed training cells closely, with an intersection over union of about 0.98. Its generated cells, however, often broke into disconnected pieces at low volume fractions.</p>
+    <p>The VAE cells first appeared stiffer than expected. When I checked their volume fractions, they overshot the target by an average of 0.138, so most of the added stiffness came from extra material. At a target fraction of 0.50, the diffusion model missed by 0.013. I now check volume fraction before comparing stiffness.</p>
+
     <h2 id="architecture">Architecture</h2>
     <p>I trained a U-Net with approximately two million parameters to estimate the noise added to each training image. The network receives the noisy image, the diffusion timestep and, for most training examples, the target properties.</p>
     <ul>
@@ -67,10 +75,18 @@
     <div class="eq"><span><i>&epsilon;&#771;</i><sub>&theta;</sub>(<i>x<sub>t</sub></i>, <i>c</i>) = <i>&epsilon;</i><sub>&theta;</sub>(<i>x<sub>t</sub></i>, &empty;) + <i>w</i> &middot; [<i>&epsilon;</i><sub>&theta;</sub>(<i>x<sub>t</sub></i>, <i>c</i>) &minus; <i>&epsilon;</i><sub>&theta;</sub>(<i>x<sub>t</sub></i>, &empty;)]</span><span class="num">(1)</span></div>
     <p>In the browser, the ONNX model estimates the noise. JavaScript runs the sampling loop, combines the estimates, converts the result to solid and empty pixels and calls the solver.</p>
 
+    <h2 id="browser-export">Browser export</h2>
+    <p>I checked the exported model against PyTorch one step at a time, then over the full sampling loop. The noise estimates for a single step differed by about 5 &times; 10<sup>&minus;6</sup>, but the full loop at first reached an intersection over union of only about 0.77. The export was not the cause. My test script drew the starting noise on the GPU for PyTorch and on the CPU for ONNX, so the two runs began from different random values. With matched starting noise, the mean intersection over union was 1.0000.</p>
+
     <h2 id="conditioning">Conditioning</h2>
     <p>The standard model takes a volume fraction and a one-hot encoding of the stiffness class. A single model trained on both datasets did not reliably switch between geometry families when I varied the requested Poisson&rsquo;s ratio. For negative target values, I therefore use a separate model conditioned on volume fraction and Poisson&rsquo;s ratio.</p>
     <p>I evaluated each candidate checkpoint on 24 samples. The model at epoch 25 followed the requested properties most closely, although the training loss reached a lower value at epoch 29.</p>
     <p>To calibrate the volume fraction, I measured the model&rsquo;s output at requested fractions ranging from 0.2 to 0.7. I inverted this relationship by linear interpolation to determine the input for each target fraction. Calibration and evaluation used different random seeds over the same volume-fraction range.</p>
+
+    <h2 id="control-experiment">Control experiment</h2>
+    <p>Before splitting the task between two models, I tried four ways of adding Poisson&rsquo;s ratio to a single model: fine-tuning the standard model with a scalar &nu; input, training from scratch with an auxetic flag and five-fold oversampling of auxetic cells, adding spatial condition planes and using one-hot auxetic classes. The best of these produced at most about 25% auxetic cells, with a typical &nu; of about +0.04.</p>
+    <p>These runs used a newer version of my training code and environment than the standard model, so the failures could have come from a regression in my setup rather than from the model. To check, I retrained an exact replica of the standard model with the current setup. At three requested volume fractions, the replica produced 0.366, 0.444 and 0.533, compared with 0.358, 0.444 and 0.523 for the deployed model.</p>
+    <p>The training pipeline therefore still worked. A model of this size could shift the statistics of its output, but it could not reliably switch between unrelated geometry families on request. Within the rotating-square family, &nu; changes gradually with the geometry, so a separate model trained only on that family had a much easier task.</p>
 
     <h2 id="conditioning-accuracy">Conditioning accuracy</h2>
     <p>I generated 24 cells for each combination of five volume fractions and three stiffness classes, for 360 cells before refinement.</p>
@@ -80,6 +96,18 @@
     </table>
     <p>The median absolute error in volume fraction was 0.027. Across the five volume fractions, the high-stiffness samples were 1.6 to 4.5 times as stiff as the low-stiffness samples. The medium and low classes produced similar stiffness distributions.</p>
     <p>I also measured the fraction of cells with a connected region of solid material spanning both periodic directions. Before refinement, this fraction was 68% for the high-stiffness class, 28% for the medium class and 36% for the low class.</p>
+
+    <h2 id="published-results">Published results</h2>
+    <p>I compared volume-fraction error with values reported in two published studies. Each study used its own dataset, task and hardware, and I had no matched target examples, so the comparison shows only that the errors are of similar size. It does not show that one method is more accurate.</p>
+    <table>
+        <thead><tr><th>Method</th><th>Task</th><th>Volume-fraction error</th></tr></thead>
+        <tbody>
+            <tr><td>This project (diffusion, target 0.50)</td><td>Periodic unit cell for a target volume fraction and stiffness class</td><td>1.3%</td></tr>
+            <tr><td>Kollmann et al., 2020 (CNN)</td><td>Optimized 2D metamaterial topology</td><td>1.2%</td></tr>
+            <tr><td>Maz&eacute; and Ahmed, 2023 (TopoDiff)</td><td>Structural topology for given loads and boundary conditions</td><td>1.85%</td></tr>
+        </tbody>
+    </table>
+    <p>I left DiffMat (Wang et al., 2024) out of this comparison. It reports the distance between generated and target stress&ndash;strain curves, which does not measure the same quantity as volume-fraction error.</p>
 
     <h2 id="novelty">Novelty</h2>
     <p>Translating a periodic cell changes its image without changing the tiled structure. I therefore compared each generated cell with all 8,040 training cells under every periodic translation and all eight rotations and reflections of the square. For each sample, I recorded the smallest fraction of differing pixels.</p>

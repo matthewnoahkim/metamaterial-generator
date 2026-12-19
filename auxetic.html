@@ -28,6 +28,7 @@
             <nav class="md-toc">
                 <a class="md-toc__title" href="#">Auxetic</a>
                 <ul>
+                <li><a href="#evaluation-resolution">Evaluation resolution</a></li>
                 <li><a href="#raw-samples">Raw samples</a></li>
                 <li><a href="#auxetic-objective">Auxetic objective</a></li>
                 <li><a href="#a-weighting-error">A weighting error</a></li>
@@ -40,6 +41,10 @@
         <article class="md-content">
 <h1>Auxetic</h1>
     <p class="lead">An auxetic cell expands laterally under tension, giving it a negative Poisson&rsquo;s ratio, <i>&nu;</i>. I trained a separate diffusion model on rotating squares and examined how the relative weight assigned to axial stiffness during refinement affected lateral expansion.</p>
+
+    <h2 id="evaluation-resolution">Evaluation resolution</h2>
+    <p>Before training the specialist, I built rotating-square cells procedurally and scored them with the browser solver. I first drew each cell at 48 &times; 48 pixels and downsampled it to 24 &times; 24 for evaluation. The Poisson&rsquo;s ratio sometimes changed sign after downsampling. The hinges were only about one pixel wide, so a single pixel could join or separate two squares and change how the cell deformed.</p>
+    <p>I now draw each cell at the resolution I evaluate, score that exact image and enlarge it only for display. After this change, the same design gave <i>&nu;</i> of about &minus;0.66 at 24 &times; 24 and &minus;0.61 on a refined 48 &times; 48 grid. For the same reason, the browser evaluates specialist samples at their generated 32 &times; 32 resolution instead of reducing them to 24 &times; 24.</p>
 
     <h2 id="raw-samples">Raw samples</h2>
     <p>The generated cells reproduced the square geometry, but the hinges between neighboring squares were often disconnected. Across 48 samples generated with three random seeds, 21% contained a solid region spanning both periodic directions. Before refinement, 54% of cells had a negative Poisson&rsquo;s ratio and the median <i>&nu;</i> was &minus;0.025.</p>

@@ -32,6 +32,8 @@
                 <li><a href="#approach">Approach</a></li>
                 <li><a href="#key-results">Key results</a></li>
                 <li><a href="#contributions">Contributions</a></li>
+                <li><a href="#what-the-results-mean">What the results mean</a></li>
+                <li><a href="#what-changed-my-conclusions">What changed my conclusions</a></li>
                 <li><a href="#try-it">Try it</a></li>
                 </ul>
             </nav>
@@ -74,6 +76,15 @@
 
     <h2 id="contributions">Contributions</h2>
     <p>I compared diffusion-generated starting geometries with two simpler alternatives, a square lattice and cells retrieved from the training set. After 15 refinement iterations, the square lattice exceeded the reference stiffness in all 240 comparisons. At each volume fraction, the lattice produced a single geometry. The diffusion model produced multiple geometries with similar stiffness, so I also measured how much the designs differed within each batch.</p>
+
+    <h2 id="what-the-results-mean">What the results mean</h2>
+    <p>The model never saw an optimized cell during training, but its samples were close enough to good designs that a few SIMP iterations brought them to about 95% of the reference. About half matched or exceeded it. The model mainly lets the optimizer skip the first 25 to 100 iterations, in which a cold start is still gray or fragmented.</p>
+    <p>It does not produce stiffer designs. Raw samples were weaker than 96% of training cells at a similar volume fraction, and the refined square lattice was stiffer in every comparison. So against a cold start the model saves simulations, and against a simple starting geometry it adds variety, not stiffness.</p>
+    <p>Variety is useful when one layout isn&rsquo;t enough, for example to choose by printability or appearance, or to vary the cell gradually across a graded part. For 1,000 distinct cells, the pipeline would need about 7,000 solver calls, compared with about 100,000 for the standard cold start and 21,000 for the tuned one. At 32 &times; 32 each call is cheap, so this saves little time. The difference would be larger on finer grids, in 3D or with nonlinear analysis, which I haven&rsquo;t tested.</p>
+
+    <h2 id="what-changed-my-conclusions">What changed my conclusions</h2>
+    <p>Most of the large changes to my results came from the measurements, not the model. Counting the solver calls spent on guidance showed that guidance cost more than it saved. Tuning the cold-start schedule cut the measured reduction from 14-fold to 3-fold. The square-lattice baseline then beat both methods on stiffness.</p>
+    <p>Several smaller errors were also in the measurements. Cells that looked auxetic had a positive Poisson&rsquo;s ratio (<a href="model.html#datasets">Model</a>). The checkpoint with the lowest training loss followed requests less closely (<a href="model.html#conditioning">Model</a>). A weighting error in the auxetic objective flipped the sign of &nu; even though the gradients were correct, and a one-pixel hinge change after downsampling could do the same (<a href="auxetic.html">Auxetic</a>).</p>
 
     <h2 id="try-it">Try it</h2>
     <p>In the <a href="index.html"><b>Generator</b></a>, choose a volume fraction and stiffness class, then generate a few cells with the same settings to compare their shapes. Both models and the simulations run in your browser. The <a href="procedural/index.html">procedural option</a> uses the same solver and skips the model download.</p>
