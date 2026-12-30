@@ -29,9 +29,10 @@
                 <a class="md-toc__title" href="#">Overview</a>
                 <ul>
                 <li><a href="#motivation">Motivation</a></li>
+                <li><a href="#contributions">Contributions</a></li>
                 <li><a href="#approach">Approach</a></li>
                 <li><a href="#key-results">Key results</a></li>
-                <li><a href="#contributions">Contributions</a></li>
+                <li><a href="#baseline-comparison">Baseline comparison</a></li>
                 <li><a href="#what-the-results-mean">What the results mean</a></li>
                 <li><a href="#what-changed-my-conclusions">What changed my conclusions</a></li>
                 <li><a href="#try-it">Try it</a></li>
@@ -47,6 +48,9 @@
     <p>In an earlier project, I studied how changing the folds in an origami sheet affected its stiffness. I would choose a crease pattern and use finite element analysis to predict how the sheet would deform under load. For this project, I wanted to work in the opposite direction. Given a target stiffness and a fixed amount of material, I wanted to generate several geometries that could meet those requirements.</p>
     <p>For a periodic metamaterial, the geometry I needed to design was a single repeating unit cell. I could specify the fraction of the cell occupied by solid material (the volume fraction) and use topology optimization to redistribute that material. In my reference implementation, each design required 150 finite element simulations.</p>
     <p>What interested me was how much of that work the optimizer had to repeat. Even when I requested several cells at the same volume fraction and stiffness, each optimization began with a nearly uniform distribution of material. I wanted to see whether a diffusion model could learn enough about the geometry of stiff cells to give the optimizer a better starting point each time.</p>
+
+    <h2 id="contributions">Contributions</h2>
+    <p>I would like to thank Professor Qizhi He of the University of Minnesota&rsquo;s CIMS Lab for his mentorship and guidance throughout this research. My generative model builds on the work of Jonathan Ho, Ajay Jain, and Pieter Abbeel on denoising diffusion probabilistic models. The topology optimization component draws on Martin Bends&oslash;e and Ole Sigmund&rsquo;s research on density-based optimization, particularly the Solid Isotropic Material with Penalization (SIMP) method. Building on these foundations, I independently developed the training dataset, implemented and trained the conditional diffusion model, integrated finite element homogenization with physics-guided sampling and refinement, and designed the benchmarking experiments to evaluate computational efficiency, stiffness, and geometric diversity.</p>
 
     <h2 id="approach">Approach</h2>
     <p>I trained a diffusion model on procedurally generated geometries and tested two ways of refining its predictions. In the first, I applied topology optimization after sampling. In the second, I also used stiffness gradients to guide the final stages of sampling. I counted solver calls during both sampling and refinement.</p>
@@ -74,7 +78,7 @@
     </table>
     <p>The <a href="benchmark.html"><b>Benchmark</b></a> page covers stiffness and design variety. <a href="auxetic.html"><b>Auxetic</b></a> covers a separate experiment with cells that widen when stretched.</p>
 
-    <h2 id="contributions">Contributions</h2>
+    <h2 id="baseline-comparison">Baseline comparison</h2>
     <p>I compared diffusion-generated starting geometries with two simpler alternatives, a square lattice and cells retrieved from the training set. After 15 refinement iterations, the square lattice exceeded the reference stiffness in all 240 comparisons. At each volume fraction, the lattice produced a single geometry. The diffusion model produced multiple geometries with similar stiffness, so I also measured how much the designs differed within each batch.</p>
 
     <h2 id="what-the-results-mean">What the results mean</h2>
