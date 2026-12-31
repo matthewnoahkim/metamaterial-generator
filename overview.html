@@ -28,8 +28,8 @@
             <nav class="md-toc">
                 <a class="md-toc__title" href="#">Overview</a>
                 <ul>
-                <li><a href="#motivation">Motivation</a></li>
                 <li><a href="#contributions">Contributions</a></li>
+                <li><a href="#motivation">Motivation</a></li>
                 <li><a href="#approach">Approach</a></li>
                 <li><a href="#key-results">Key results</a></li>
                 <li><a href="#baseline-comparison">Baseline comparison</a></li>
@@ -44,13 +44,13 @@
     <p class="lead">I evaluated whether a diffusion model could reduce the number of finite element simulations required to design stiff metamaterial unit cells. The model generates an initial geometry for a specified volume fraction and stiffness class. A topology optimization algorithm then redistributes the material to increase stiffness.</p>
     <p>For each of 240 designs, I compared the effective Young&rsquo;s modulus with that of a reference cell optimized for 150 iterations at the same volume fraction. With a diffusion-generated starting geometry, the median stiffness ratio reached 95% after 7 solver calls. The fastest cold-start schedule I tested required 21 solver calls to reach the same threshold. At a resolution of 32 &times; 32 pixels, the corresponding runtimes were 0.58 and 0.62 seconds per cell.</p>
 
+    <h2 id="contributions">Contributions</h2>
+    <p>I would like to thank Professor Qizhi He of the University of Minnesota&rsquo;s CIMS Lab for his mentorship and guidance throughout this research. My generative model builds on the work of Jonathan Ho, Ajay Jain, and Pieter Abbeel on denoising diffusion probabilistic models. The topology optimization component draws on Martin Bends&oslash;e and Ole Sigmund&rsquo;s research on density-based optimization, particularly the Solid Isotropic Material with Penalization (SIMP) method. Building on these foundations, I independently developed the training dataset, implemented and trained the conditional diffusion model, integrated finite element homogenization with physics-guided sampling and refinement, and designed the benchmarking experiments to evaluate computational efficiency, stiffness, and geometric diversity.</p>
+
     <h2 id="motivation">Motivation</h2>
     <p>In an earlier project, I studied how changing the folds in an origami sheet affected its stiffness. I would choose a crease pattern and use finite element analysis to predict how the sheet would deform under load. For this project, I wanted to work in the opposite direction. Given a target stiffness and a fixed amount of material, I wanted to generate several geometries that could meet those requirements.</p>
     <p>For a periodic metamaterial, the geometry I needed to design was a single repeating unit cell. I could specify the fraction of the cell occupied by solid material (the volume fraction) and use topology optimization to redistribute that material. In my reference implementation, each design required 150 finite element simulations.</p>
     <p>What interested me was how much of that work the optimizer had to repeat. Even when I requested several cells at the same volume fraction and stiffness, each optimization began with a nearly uniform distribution of material. I wanted to see whether a diffusion model could learn enough about the geometry of stiff cells to give the optimizer a better starting point each time.</p>
-
-    <h2 id="contributions">Contributions</h2>
-    <p>I would like to thank Professor Qizhi He of the University of Minnesota&rsquo;s CIMS Lab for his mentorship and guidance throughout this research. My generative model builds on the work of Jonathan Ho, Ajay Jain, and Pieter Abbeel on denoising diffusion probabilistic models. The topology optimization component draws on Martin Bends&oslash;e and Ole Sigmund&rsquo;s research on density-based optimization, particularly the Solid Isotropic Material with Penalization (SIMP) method. Building on these foundations, I independently developed the training dataset, implemented and trained the conditional diffusion model, integrated finite element homogenization with physics-guided sampling and refinement, and designed the benchmarking experiments to evaluate computational efficiency, stiffness, and geometric diversity.</p>
 
     <h2 id="approach">Approach</h2>
     <p>I trained a diffusion model on procedurally generated geometries and tested two ways of refining its predictions. In the first, I applied topology optimization after sampling. In the second, I also used stiffness gradients to guide the final stages of sampling. I counted solver calls during both sampling and refinement.</p>
