@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generator — Metamaterial Generator</title>
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/app.css">
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+</head>
+<body>
+
+<header class="md-header">
+    <div class="md-grid md-header__inner">
+        <span class="md-header__title">Metamaterial Generator</span>
+        <ul class="md-header__nav">
+            <li><a href="overview.html">Overview</a></li>
+            <li><a href="model.html">Model</a></li>
+            <li><a href="evaluator.html">Evaluator</a></li>
+            <li><a href="refinement.html">Refinement</a></li>
+            <li><a href="benchmark.html">Benchmark</a></li>
+            <li><a href="auxetic.html">Auxetic</a></li>
+            <li><a href="limitations.html">Limitations</a></li>
+        </ul>
+        <a class="md-header__sim" href="index.html" aria-current="page">Generator</a>
+    </div>
+</header>
+<div class="sim-toolbar">
+    <a href="index.html">Procedural</a>
+    <a href="diffusion.html" aria-current="page">Diffusion</a>
+</div>
+
+<div class="app-main">
+    <aside class="panel-side">
+        <h3 class="panel-side__title">Parameters</h3>
+        <div class="param-row">
+            <label class="param-label" for="vf">Target volume fraction<sup class="var-num">1</sup></label>
+            <div class="sliderInput">
+                <input type="range" id="vf" min="0.37" max="0.57" step="0.01" value="0.45">
+                <span id="vfL" class="param-value">0.45</span>
+            </div>
+        </div>
+        <div class="param-row">
+            <label class="param-label">Stiffness class<sup class="var-num">2</sup></label>
+            <div class="seg" id="stiff">
+                <button type="button" data-i="0">Low</button>
+                <button type="button" data-i="1">Medium</button>
+                <button type="button" data-i="2" class="on">High</button>
+            </div>
+        </div>
+        <div class="param-row">
+            <label class="param-label" for="nuT">Target Poisson&rsquo;s ratio &nu;<sup class="var-num">3</sup></label>
+            <div class="sliderInput">
+                <input type="range" id="nuT" min="-0.8" max="0.3" step="0.05" value="0.3">
+            </div>
+            <span id="nuL" class="notes">+0.30 (standard)</span>
+        </div>
+        <div class="param-row">
+            <label class="param-label">Symmetry<sup class="var-num">4</sup></label>
+            <div class="seg"><button type="button" id="symT">Enforce biaxial</button></div>
+        </div>
+        <div class="param-row">
+            <label class="param-label" for="guid">Guidance weight<sup class="var-num">5</sup></label>
+            <div class="sliderInput">
+                <input type="range" id="guid" min="1" max="5" step="0.5" value="3">
+                <span id="guidL" class="param-value">3.0</span>
+            </div>
+        </div>
+        <div class="param-row">
+            <label class="param-label" for="steps">Denoising steps<sup class="var-num">6</sup></label>
+            <div class="sliderInput">
+                <input type="range" id="steps" min="20" max="60" step="10" value="40">
+                <span id="stepsL" class="param-value">40</span>
+            </div>
+        </div>
+        <button type="button" id="go">Generate</button>
+
+    </aside>
+
+    <main class="viewport">
+        <p id="status">Press Generate.</p>
+        <div id="results"></div>
+    </main>
+
+    <aside class="panel-side panel-side--right">
+        <h3 class="panel-side__title">Key</h3>
+        <ol class="var-key__list">
+            <li><b>Target volume fraction</b> &ndash; share of the cell that is solid; calibrated in 0.37&ndash;0.57.</li>
+            <li><b>Stiffness class</b> &ndash; low vs high separates stiffness by about 2&times;; medium behaves like low.</li>
+            <li><b>Target &nu;</b> &ndash; below &minus;0.05 routes the request to the auxetic specialist model.</li>
+            <li><b>Symmetry</b> &ndash; folds each sample to mirror symmetry in both directions.</li>
+            <li><b>Guidance weight</b> &ndash; classifier-free guidance <i>w</i>; higher follows the request more strictly.</li>
+            <li><b>Denoising steps</b> &ndash; DDIM steps per sample; physics guidance runs on the last 30%.</li>
+        </ol>
+    </aside>
+</div>
+
+<footer class="md-footer">
+    <div class="md-grid">
+        Paper: <a href="paper.pdf">Physics-Guided Generative Design of Metamaterial Unit Cells</a> (PDF)
+        &middot; Matthew Kim, 2026
+    </div>
+</footer>
+
+<script>
+const KE = [
+  [0.494505,0.178571,-0.302198,-0.013736,-0.247253,-0.178571,0.054945,0.013736],
+  [0.178571,0.494505,0.013736,0.054945,-0.178571,-0.247253,-0.013736,-0.302198],
+  [-0.302198,0.013736,0.494505,-0.178571,0.054945,-0.013736,-0.247253,0.178571],
+  [-0.013736,0.054945,-0.178571,0.494505,0.013736,-0.302198,0.178571,-0.247253],
+  [-0.247253,-0.178571,0.054945,0.013736,0.494505,0.178571,-0.302198,-0.013736],
+  [-0.178571,-0.247253,-0.013736,-0.302198,0.178571,0.494505,0.013736,0.054945],
+  [0.054945,-0.013736,-0.247253,0.178571,-0.302198,0.013736,0.494505,-0.178571],
+  [0.013736,-0.302198,0.178571,-0.247253,-0.013736,0.054945,-0.178571,0.494505],
+];
+const CHI0 = [ // (8 x 3): unit macro-strain nodal fields
+  [-0.5,0,-0.5],[0,-0.5,0],[0.5,0,-0.5],[0,-0.5,0],
+  [0.5,0,0.5],[0,0.5,0],[-0.5,0,0.5],[0,0.5,0]
+];
+
+// ---------- seeded RNG ----------
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+
+// ---------- generator: smoothed Gaussian field + optional struts ----------
+function gaussianField(n,scale,rnd){
+  let f=new Float32Array(n*n);
+  for(let i=0;i<n*n;i++) f[i]=rnd()*2-1;
+  // separable box blur repeated ~ Gaussian; radius from scale
+  const r=Math.max(1,Math.round(scale));
+  for(let pass=0;pass<3;pass++){
+    f=blur1d(f,n,r,true); f=blur1d(f,n,r,false);
+  }
+  return f;
+}
+function blur1d(f,n,r,horiz){
+  const out=new Float32Array(n*n);
+  for(let a=0;a<n;a++){
+    for(let b=0;b<n;b++){
+      let s=0,c=0;
+      for(let k=-r;k<=r;k++){
+        const bb=((b+k)%n+n)%n;
+        s+= horiz? f[a*n+bb] : f[bb*n+a]; c++;
+      }
+      if(horiz) out[a*n+b]=s/c; else out[b*n+a]=s/c;
+    }
+  }
+  return out;
+}
+function addStruts(f,n,rnd){ // bias toward connected trusses
+  const nb=2+Math.floor(rnd()*3);
+  for(let s=0;s<nb;s++){
+    const horiz=rnd()<0.5, pos=Math.floor(rnd()*n), w=1+Math.floor(rnd()*2);
+    for(let i=0;i<n;i++) for(let dw=-w;dw<=w;dw++){
+      const p=((pos+dw)%n+n)%n;
+      const idx= horiz? p*n+i : i*n+p;
+      f[idx]+=1.2;
+    }
+  }
+  return f;
+}
+function symmetrize(f,n,mode){
+  if(mode==="none") return f;
+  const out=new Float32Array(n*n);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const xm=n-1-x, ym=n-1-y;
+    let v=f[y*n+x]+f[y*n+xm]+f[ym*n+x]+f[ym*n+xm];
+    if(mode==="quarter"){ v+=f[x*n+y]+f[x*n+ym]+f[xm*n+y]+f[xm*n+ym]; v/=8; }
+    else v/=4;
+    out[y*n+x]=v;
+  }
+  return out;
+}
+function thresholdToVF(f,n,vf){ // pick threshold so fraction solid = vf
+  const s=Float32Array.from(f).sort(); const k=Math.floor((1-vf)*n*n);
+  const thr=s[Math.min(n*n-1,Math.max(0,k))];
+  const out=new Uint8Array(n*n);
+  for(let i=0;i<n*n;i++) out[i]=f[i]>=thr?1:0;
+  return out;
+}
+
+// ---------- exact metrics: vf, connectivity (periodic), symmetry ----------
+function volumeFraction(a){let s=0;for(let i=0;i<a.length;i++)s+=a[i];return s/a.length;}
+function components(a,n){ // periodic 4-conn union-find -> {count, percX, percY}
+  const par=new Int32Array(n*n).map((_,i)=>i);
+  function find(x){while(par[x]!==x){par[x]=par[par[x]];x=par[x];}return x;}
+  function uni(x,y){par[find(x)]=find(y);}
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    if(!a[y*n+x])continue;
+    const rx=(x+1)%n, dy=(y+1)%n;
+    if(a[y*n+rx]) uni(y*n+x,y*n+rx);
+    if(a[dy*n+x]) uni(y*n+x,dy*n+x);
+  }
+  const roots=new Set(); let solid=0;
+  for(let i=0;i<n*n;i++) if(a[i]){roots.add(find(i));solid++;}
+  // percolation: does any component wrap (touches x=0 and x=n-1 in same comp,
+  // considering periodic wrap means: a component spanning is one that connects
+  // a left cell to a right cell non-trivially). Use simple span check.
+  let percX=false,percY=false;
+  for(let y=0;y<n;y++){ if(a[y*n+0]&&a[y*n+(n-1)]&&find(y*n+0)===find(y*n+(n-1))) percX=true; }
+  for(let x=0;x<n;x++){ if(a[0*n+x]&&a[(n-1)*n+x]&&find(0*n+x)===find((n-1)*n+x)) percY=true; }
+  return {count:roots.size, percX, percY, solid};
+}
+// remove tiny floating specks and fill lone pinholes so a cell reads as a solid
+// shape instead of salt-and-pepper. Same periodic 4-connectivity as components();
+// only SMALL components are dropped, so a percolating (spanning) frame survives.
+function despeckle(a,n,minSize){
+  const par=new Int32Array(n*n).map((_,i)=>i);
+  function find(x){while(par[x]!==x){par[x]=par[par[x]];x=par[x];}return x;}
+  function uni(x,y){par[find(x)]=find(y);}
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    if(!a[y*n+x])continue;
+    const rx=(x+1)%n, dy=(y+1)%n;
+    if(a[y*n+rx]) uni(y*n+x,y*n+rx);
+    if(a[dy*n+x]) uni(y*n+x,dy*n+x);
+  }
+  const size=new Map();
+  for(let i=0;i<n*n;i++) if(a[i]){const r=find(i);size.set(r,(size.get(r)||0)+1);}
+  const out=Uint8Array.from(a);
+  for(let i=0;i<n*n;i++) if(a[i] && size.get(find(i))<minSize) out[i]=0;   // drop specks
+  // fill lone void pinholes: a void cell whose 4 periodic neighbours are all solid
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    if(out[y*n+x])continue;
+    const l=out[y*n+((x+n-1)%n)], r=out[y*n+((x+1)%n)];
+    const u=out[((y+n-1)%n)*n+x], d=out[((y+1)%n)*n+x];
+    if(l&&r&&u&&d) out[y*n+x]=1;
+  }
+  return out;
+}
+function symmetryScore(a,n){
+  let mx=0,my=0;
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    if(a[y*n+x]===a[y*n+(n-1-x)])mx++;
+    if(a[y*n+x]===a[(n-1-y)*n+x])my++;
+  }
+  return Math.max(mx,my)/(n*n);
+}
+
+// ---------- downsample to m x m ----------
+function downsample(a,n,m){
+  const out=new Uint8Array(m*m);
+  for(let y=0;y<m;y++)for(let x=0;x<m;x++){
+    const x0=Math.floor(x*n/m),x1=Math.floor((x+1)*n/m);
+    const y0=Math.floor(y*n/m),y1=Math.floor((y+1)*n/m);
+    let s=0,c=0;
+    for(let yy=y0;yy<Math.max(y1,y0+1);yy++)for(let xx=x0;xx<Math.max(x1,x0+1);xx++){s+=a[yy*n+xx];c++;}
+    out[y*m+x]= s/c>=0.5?1:0;
+  }
+  return out;
+}
+
+// ---------- homogenization via matrix-free CG (24x24) ----------
+function homogenize(solid,m,voidScale=1e-3,maxit=400,tol=1e-5){
+  const nel=m*m, ndof=2*m*m;
+  const scale=new Float32Array(nel);
+  for(let i=0;i<nel;i++) scale[i]= solid[i]? 1.0 : voidScale;
+  // edof per element (periodic node ids), node order BL,BR,TR,TL
+  const edof=new Int32Array(nel*8);
+  for(let ey=0;ey<m;ey++)for(let ex=0;ex<m;ex++){
+    const e=ey*m+ex;
+    const nid=(ix,iy)=>((iy%m)*m+(ix%m));
+    const nodes=[nid(ex,ey),nid(ex+1,ey),nid(ex+1,ey+1),nid(ex,ey+1)];
+    for(let k=0;k<4;k++){edof[e*8+2*k]=2*nodes[k];edof[e*8+2*k+1]=2*nodes[k]+1;}
+  }
+  // fe = KE @ CHI0 (8x3)
+  const fe=[[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0]];
+  for(let i=0;i<8;i++)for(let c=0;c<3;c++){let s=0;for(let k=0;k<8;k++)s+=KE[i][k]*CHI0[k][c];fe[i][c]=s;}
+  // diag of K
+  const diag=new Float32Array(ndof);
+  for(let e=0;e<nel;e++)for(let k=0;k<8;k++) diag[edof[e*8+k]]+=scale[e]*KE[k][k];
+  function matvec(x){
+    const y=new Float32Array(ndof);
+    for(let e=0;e<nel;e++){
+      const o=e*8, sc=scale[e];
+      const xe=[x[edof[o]],x[edof[o+1]],x[edof[o+2]],x[edof[o+3]],x[edof[o+4]],x[edof[o+5]],x[edof[o+6]],x[edof[o+7]]];
+      for(let i=0;i<8;i++){let s=0;const ri=KE[i];for(let k=0;k<8;k++)s+=ri[k]*xe[k];y[edof[o+i]]+=sc*s;}
+    }
+    return y;
+  }
+  // assemble F (ndof x 3)
+  const F=[new Float32Array(ndof),new Float32Array(ndof),new Float32Array(ndof)];
+  for(let e=0;e<nel;e++)for(let k=0;k<8;k++)for(let c=0;c<3;c++) F[c][edof[e*8+k]]+=scale[e]*fe[k][c];
+  const chi=[new Float32Array(ndof),new Float32Array(ndof),new Float32Array(ndof)];
+  const fixed=[0,1];
+  for(let c=0;c<3;c++){
+    const b=Float32Array.from(F[c]); for(const d of fixed)b[d]=0;
+    const x=new Float32Array(ndof);
+    let r=matvec(x); for(let i=0;i<ndof;i++)r[i]=b[i]-r[i]; for(const d of fixed)r[d]=0;
+    const z=new Float32Array(ndof); for(let i=0;i<ndof;i++)z[i]=r[i]/diag[i]; for(const d of fixed)z[d]=0;
+    let p=Float32Array.from(z); let rz=dot(r,z); const bn=Math.sqrt(dot(b,b)+1e-30);
+    for(let it=0;it<maxit;it++){
+      let Ap=matvec(p); for(const d of fixed)Ap[d]=0;
+      const al=rz/(dot(p,Ap)+1e-30);
+      for(let i=0;i<ndof;i++){x[i]+=al*p[i];r[i]-=al*Ap[i];}
+      if(Math.sqrt(dot(r,r))<tol*bn)break;
+      for(let i=0;i<ndof;i++)z[i]=r[i]/diag[i]; for(const d of fixed)z[d]=0;
+      const rz2=dot(r,z); const be=rz2/rz;
+      for(let i=0;i<ndof;i++)p[i]=z[i]+be*p[i]; rz=rz2;
+    }
+    chi[c]=x;
+  }
+  // CH_ij
+  const CH=[[0,0,0],[0,0,0],[0,0,0]]; const V=nel;
+  for(let e=0;e<nel;e++){
+    const o=e*8, sc=scale[e];
+    // d[c][k] = chi0[k][c] - chi[c][edof]
+    const d=[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]];
+    for(let c=0;c<3;c++)for(let k=0;k<8;k++) d[c][k]=CHI0[k][c]-chi[c][edof[o+k]];
+    for(let i=0;i<3;i++){
+      const di=d[i]; const dik=[0,0,0,0,0,0,0,0];
+      for(let a=0;a<8;a++){let s=0;const ra=KE[a];for(let k=0;k<8;k++)s+=ra[k]*di[k];dik[a]=s;}
+      for(let j=0;j<3;j++){let s=0;for(let k=0;k<8;k++)s+=dik[k]*d[j][k];CH[i][j]+=sc*s/V;}
+    }
+  }
+  // symmetrize, invert 2x2 block for E, nu
+  const C00=CH[0][0],C11=CH[1][1],C01=0.5*(CH[0][1]+CH[1][0]);
+  const det=C00*C11-C01*C01;
+  let Ex=0,Ey=0,nu=0,G=CH[2][2];
+  if(Math.abs(det)>1e-12){
+    // S = inv([[C00,C01],[C01,C11]])
+    const S00=C11/det,S11=C00/det,S01=-C01/det;
+    Ex=1/S00; Ey=1/S11; nu=-S01/S00;
+  }
+  return {Ex,Ey,nu,G};
+}
+function dot(a,b){let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s;}
+
+// ===================== inverse-homogenization polish (SIMP) =====================
+// Generate-then-optimize (Option B): refine a rough diffusion sample into a
+// clean, connected, stiffness-optimal cell by maximizing the effective bulk
+// modulus at fixed volume fraction, density-filtered for a minimum length scale
+// (curved, non-speckled edges). Inverse homogenization: Sigmund, "Materials with
+// prescribed constitutive parameters," Int. J. Solids Struct. (1994). OC update +
+// density filter: Sigmund (2001); Andreassen et al. (2011). Reuses KE/CHI0/dot.
+function optimizeCell(solid,m,targetVF,opts={}){
+  const iters=opts.iters||15, p=opts.p||3, rmin=opts.rmin||2.0, Emin=1e-3, move=0.2;
+  const nel=m*m, ndof=2*m*m;
+  const edof=new Int32Array(nel*8);
+  for(let ey=0;ey<m;ey++)for(let ex=0;ex<m;ex++){const e=ey*m+ex;const nid=(ix,iy)=>((iy%m)*m+(ix%m));
+    const nodes=[nid(ex,ey),nid(ex+1,ey),nid(ex+1,ey+1),nid(ex,ey+1)];
+    for(let k=0;k<4;k++){edof[e*8+2*k]=2*nodes[k];edof[e*8+2*k+1]=2*nodes[k]+1;}}
+  const fe=[[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0]];
+  for(let i=0;i<8;i++)for(let c=0;c<3;c++){let s=0;for(let k=0;k<8;k++)s+=KE[i][k]*CHI0[k][c];fe[i][c]=s;}
+  // periodic density-filter neighbourhoods (precomputed)
+  const rr=Math.floor(rmin), fN=[], fW=[], fWs=new Float32Array(nel);
+  for(let ey=0;ey<m;ey++)for(let ex=0;ex<m;ex++){const e=ey*m+ex;const nb=[],w=[];let ws=0;
+    for(let dy=-rr;dy<=rr;dy++)for(let dx=-rr;dx<=rr;dx++){const dist=Math.hypot(dx,dy);if(dist>=rmin)continue;
+      const jx=((ex+dx)%m+m)%m,jy=((ey+dy)%m+m)%m;nb.push(jy*m+jx);w.push(rmin-dist);ws+=rmin-dist;}
+    fN.push(nb);fW.push(w);fWs[e]=ws;}
+  const filter=(field)=>{const out=new Float64Array(nel);
+    for(let e=0;e<nel;e++){let s=0;const nb=fN[e],w=fW[e];for(let k=0;k<nb.length;k++)s+=w[k]*field[nb[k]];out[e]=s/fWs[e];}return out;};
+  const filterT=(dPhys)=>{const out=new Float64Array(nel);
+    for(let e=0;e<nel;e++){const nb=fN[e],w=fW[e],c=dPhys[e]/fWs[e];for(let k=0;k<nb.length;k++)out[nb[k]]+=w[k]*c;}return out;};
+  function solveChi(scale){
+    const diag=new Float32Array(ndof);
+    for(let e=0;e<nel;e++)for(let k=0;k<8;k++) diag[edof[e*8+k]]+=scale[e]*KE[k][k];
+    const matvec=(x)=>{const y=new Float32Array(ndof);
+      for(let e=0;e<nel;e++){const o=e*8,sc=scale[e];const xe=[x[edof[o]],x[edof[o+1]],x[edof[o+2]],x[edof[o+3]],x[edof[o+4]],x[edof[o+5]],x[edof[o+6]],x[edof[o+7]]];
+        for(let i=0;i<8;i++){let s=0;const ri=KE[i];for(let k=0;k<8;k++)s+=ri[k]*xe[k];y[edof[o+i]]+=sc*s;}}return y;};
+    const F=[new Float32Array(ndof),new Float32Array(ndof),new Float32Array(ndof)];
+    for(let e=0;e<nel;e++)for(let k=0;k<8;k++)for(let c=0;c<3;c++) F[c][edof[e*8+k]]+=scale[e]*fe[k][c];
+    return [0,1,2].map(c=>{const b=Float32Array.from(F[c]);b[0]=0;b[1]=0;const x=new Float32Array(ndof);
+      let r=matvec(x);for(let i=0;i<ndof;i++)r[i]=b[i]-r[i];r[0]=0;r[1]=0;
+      const z=new Float32Array(ndof);for(let i=0;i<ndof;i++)z[i]=r[i]/(diag[i]||1);z[0]=0;z[1]=0;
+      let pv=Float32Array.from(z);let rz=dot(r,z);const bn=Math.sqrt(dot(b,b)+1e-30);
+      for(let it=0;it<150;it++){let Ap=matvec(pv);Ap[0]=0;Ap[1]=0;const al=rz/(dot(pv,Ap)+1e-30);
+        for(let i=0;i<ndof;i++){x[i]+=al*pv[i];r[i]-=al*Ap[i];}
+        if(Math.sqrt(dot(r,r))<1e-6*bn)break;
+        for(let i=0;i<ndof;i++)z[i]=r[i]/(diag[i]||1);z[0]=0;z[1]=0;const rz2=dot(r,z),be=rz2/rz;
+        for(let i=0;i<ndof;i++)pv[i]=z[i]+be*pv[i];rz=rz2;}
+      return x;});
+  }
+  const auxetic=opts.objective==='auxetic', beta=opts.beta!=null?opts.beta:0.8;
+  let x=new Float64Array(nel);
+  for(let i=0;i<nel;i++) x[i]= solid[i]?0.9:0.1;   // init from the sample
+  let xPhys=filter(x);
+  for(let it=0;it<iters;it++){
+    const scale=new Float32Array(nel), dscale=new Float64Array(nel);
+    for(let e=0;e<nel;e++){const xp=xPhys[e];scale[e]=Emin+(1-Emin)*Math.pow(xp,p);dscale[e]=(1-Emin)*p*Math.pow(xp,p-1);}
+    const chi=solveChi(scale);const V=nel;
+    // per-element energies E00=Cxx, E11=Cyy, E01=coupling; plus totals
+    const E00=new Float64Array(nel),E11=new Float64Array(nel),E01=new Float64Array(nel);
+    let C00=0,C11=0,C01=0;
+    for(let e=0;e<nel;e++){const o=e*8;
+      const d=[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]];
+      for(let c=0;c<3;c++)for(let k=0;k<8;k++) d[c][k]=CHI0[k][c]-chi[c][edof[o+k]];
+      const en=(i,j)=>{const di=d[i];const dik=[0,0,0,0,0,0,0,0];
+        for(let a=0;a<8;a++){let s=0;const ra=KE[a];for(let k=0;k<8;k++)s+=ra[k]*di[k];dik[a]=s;}
+        let s=0;for(let k=0;k<8;k++)s+=dik[k]*d[j][k];return s;};
+      const a00=en(0,0),a11=en(1,1),a01=en(0,1); E00[e]=a00;E11[e]=a11;E01[e]=a01;
+      C00+=scale[e]*a00/V; C11+=scale[e]*a11/V; C01+=scale[e]*a01/V;
+    }
+    // objective to MINIMIZE. auxetic: C01-beta*(C00+C11) -> negative Poisson while
+    // staying stiff (Sigmund 1995; Andreassen 2014). else: -K (maximize bulk).
+    const dObj=new Float64Array(nel);
+    if(auxetic){ for(let e=0;e<nel;e++) dObj[e]=dscale[e]*(E01[e]-beta*(E00[e]+E11[e]))/V; }
+    else{ for(let e=0;e<nel;e++) dObj[e]= -dscale[e]*(E00[e]+E11[e]+2*E01[e])/4/V; }
+    const dc=filterT(dObj);
+    const dv=filterT(new Float64Array(nel).fill(1/nel));
+    let l1=1e-9,l2=1e9;const xn=new Float64Array(nel);   // OC update
+    while((l2-l1)/(l1+l2)>1e-4){const lm=0.5*(l1+l2);
+      for(let e=0;e<nel;e++){const be=Math.max(0,-dc[e]/(dv[e]*lm+1e-30));
+        let v=x[e]*Math.sqrt(be);
+        v=Math.max(0,Math.max(x[e]-move,Math.min(1,Math.min(x[e]+move,v))));xn[e]=v;}
+      const xpN=filter(xn);let vol=0;for(let e=0;e<nel;e++)vol+=xpN[e];vol/=nel;
+      if(vol>targetVF)l1=lm;else l2=lm;}
+    if(opts.symmetric){ // fold to biaxial symmetry (helps find re-entrant cells)
+      for(let y=0;y<m;y++)for(let xx=0;xx<m;xx++){const xm=m-1-xx,ym=m-1-y;
+        xn[y*m+xx]=(xn[y*m+xx]+xn[y*m+xm]+xn[ym*m+xx]+xn[ym*m+xm])*0.25;}
+    }
+    x=xn;xPhys=filter(x);
+  }
+  // Heaviside-style final projection at the target-vf level -> crisp smooth edge
+  const srt=Float64Array.from(xPhys).sort();const kth=Math.floor((1-targetVF)*nel);
+  const thr=srt[Math.min(nel-1,Math.max(0,kth))];
+  const out=new Uint8Array(nel);for(let e=0;e<nel;e++) out[e]=xPhys[e]>=thr?1:0;
+  return out;
+}
+
+// ===================== physics-guided sampling (Option D) =====================
+// TopoDiff-style guidance (Mazé & Ahmed 2023): steer the diffusion sampler
+// toward stiffer topologies during denoising. Returns d(bulk modulus)/d(density)
+// for one cell from a single FE solve (inverse-homogenization sensitivity;
+// verified against finite differences to 3e-5). Reuses KE/CHI0/dot.
+function stiffnessGrad(dens,m,opts){
+  opts=opts||{}; const p=opts.p||3,Emin=opts.Emin||1e-3,maxit=opts.cg||60;
+  const nel=m*m,ndof=2*m*m;
+  const edof=new Int32Array(nel*8);
+  for(let ey=0;ey<m;ey++)for(let ex=0;ex<m;ex++){const e=ey*m+ex;const nid=(ix,iy)=>((iy%m)*m+(ix%m));
+    const nodes=[nid(ex,ey),nid(ex+1,ey),nid(ex+1,ey+1),nid(ex,ey+1)];
+    for(let k=0;k<4;k++){edof[e*8+2*k]=2*nodes[k];edof[e*8+2*k+1]=2*nodes[k]+1;}}
+  const fe=[[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0]];
+  for(let i=0;i<8;i++)for(let c=0;c<3;c++){let s=0;for(let k=0;k<8;k++)s+=KE[i][k]*CHI0[k][c];fe[i][c]=s;}
+  const scale=new Float32Array(nel),dscale=new Float64Array(nel);
+  for(let e=0;e<nel;e++){const d=Math.min(1,Math.max(0,dens[e]));scale[e]=Emin+(1-Emin)*Math.pow(d,p);dscale[e]=(1-Emin)*p*Math.pow(d,p-1);}
+  const diag=new Float32Array(ndof);
+  for(let e=0;e<nel;e++)for(let k=0;k<8;k++) diag[edof[e*8+k]]+=scale[e]*KE[k][k];
+  const matvec=(x)=>{const y=new Float32Array(ndof);
+    for(let e=0;e<nel;e++){const o=e*8,sc=scale[e];const xe=[x[edof[o]],x[edof[o+1]],x[edof[o+2]],x[edof[o+3]],x[edof[o+4]],x[edof[o+5]],x[edof[o+6]],x[edof[o+7]]];
+      for(let i=0;i<8;i++){let s=0;const ri=KE[i];for(let k=0;k<8;k++)s+=ri[k]*xe[k];y[edof[o+i]]+=sc*s;}}return y;};
+  const F=[new Float32Array(ndof),new Float32Array(ndof),new Float32Array(ndof)];
+  for(let e=0;e<nel;e++)for(let k=0;k<8;k++)for(let c=0;c<3;c++) F[c][edof[e*8+k]]+=scale[e]*fe[k][c];
+  const chi=[0,1,2].map(c=>{const b=Float32Array.from(F[c]);b[0]=0;b[1]=0;const x=new Float32Array(ndof);
+    let r=matvec(x);for(let i=0;i<ndof;i++)r[i]=b[i]-r[i];r[0]=0;r[1]=0;
+    const z=new Float32Array(ndof);for(let i=0;i<ndof;i++)z[i]=r[i]/(diag[i]||1);z[0]=0;z[1]=0;
+    let pv=Float32Array.from(z);let rz=dot(r,z);const bn=Math.sqrt(dot(b,b)+1e-30);
+    for(let it=0;it<maxit;it++){let Ap=matvec(pv);Ap[0]=0;Ap[1]=0;const al=rz/(dot(pv,Ap)+1e-30);
+      for(let i=0;i<ndof;i++){x[i]+=al*pv[i];r[i]-=al*Ap[i];}
+      if(Math.sqrt(dot(r,r))<1e-5*bn)break;
+      for(let i=0;i<ndof;i++)z[i]=r[i]/(diag[i]||1);z[0]=0;z[1]=0;const rz2=dot(r,z),be=rz2/rz;
+      for(let i=0;i<ndof;i++)pv[i]=z[i]+be*pv[i];rz=rz2;}
+    return x;});
+  const auxetic=opts.objective==='auxetic', beta=opts.beta!=null?opts.beta:0.8;
+  const V=nel;const E00=new Float64Array(nel),E11=new Float64Array(nel),E01=new Float64Array(nel);
+  let C11=0,C01=0;
+  for(let e=0;e<nel;e++){const o=e*8;
+    const d=[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]];
+    for(let c=0;c<3;c++)for(let k=0;k<8;k++) d[c][k]=CHI0[k][c]-chi[c][edof[o+k]];
+    const en=(i,j)=>{const di=d[i];const dik=[0,0,0,0,0,0,0,0];
+      for(let a=0;a<8;a++){let s=0;const ra=KE[a];for(let k=0;k<8;k++)s+=ra[k]*di[k];dik[a]=s;}
+      let s=0;for(let k=0;k<8;k++)s+=dik[k]*d[j][k];return s;};
+    E00[e]=en(0,0);E11[e]=en(1,1);E01[e]=en(0,1);
+    C11+=scale[e]*E11[e]/V; C01+=scale[e]*E01[e]/V;
+  }
+  // ASCENT gradient (guidance nudges x0 up it). auxetic: -d/ds[C01-beta*(C00+C11)]
+  // so ascending lowers the coupling; else: dK/ds (stiffer).
+  const g=new Float64Array(nel);
+  for(let e=0;e<nel;e++){
+    if(auxetic) g[e]= -dscale[e]*(E01[e]-beta*(E00[e]+E11[e]))/V;
+    else g[e]=dscale[e]*(E00[e]+E11[e]+2*E01[e])/4/V;
+  }
+  return {g, nu:C01/(C11+1e-12)};   // nu lets guidance aim at a target, not just deepen
+}
+// ===================== diffusion schedule =====================
+const T_STEPS=400, IMGD=32, M=24;
+const betas=Array.from({length:T_STEPS},(_,i)=>1e-4+(0.02-1e-4)*i/(T_STEPS-1));
+const abar=(()=>{const a=new Float64Array(T_STEPS);let c=1;for(let i=0;i<T_STEPS;i++){c*=(1-betas[i]);a[i]=c;}return a;})();
+
+// vf calibration (epoch 25, guidance 3): request -> achieved. Invert to hit a target.
+const CAL_REQ=[0.2,0.3,0.4,0.5,0.6,0.7];
+const CAL_ACH=[0.367,0.400,0.442,0.488,0.529,0.567];
+function vfRequestFor(targetAchieved){
+  // piecewise-linear inverse of CAL_ACH -> CAL_REQ, clamped
+  const t=Math.max(CAL_ACH[0],Math.min(CAL_ACH[CAL_ACH.length-1],targetAchieved));
+  for(let i=0;i<CAL_ACH.length-1;i++){
+    if(t<=CAL_ACH[i+1]){
+      const f=(t-CAL_ACH[i])/(CAL_ACH[i+1]-CAL_ACH[i]);
+      return CAL_REQ[i]+f*(CAL_REQ[i+1]-CAL_REQ[i]);
+    }
+  }
+  return CAL_REQ[CAL_REQ.length-1];
+}
+function achievableRange(){return [CAL_ACH[0],CAL_ACH[CAL_ACH.length-1]];}
+
+// ===================== onnxruntime sessions =====================
+// two models: the v2 mixed model (cond = [vf, stiffness one-hot], 4 dims) and
+// the auxetic specialist (cond = [vf, nu], 2 dims), loaded lazily on demand
+const MODELS={
+  std:{file:"./model/ddpm2_ep25.onnx", condDim:4, session:null},
+  aux:{file:"./model/ddpm_aux_ep120.onnx", condDim:2, session:null},
+};
+let BACKEND="";
+async function loadModel(which){
+  const m=MODELS[which];
+  if(m.session) return BACKEND;
+  ort.env.wasm.numThreads=1;
+  const tryEP=async(eps)=>{
+    m.session=await ort.InferenceSession.create(m.file,{executionProviders:eps});
+    BACKEND=eps[0];
+  };
+  try{ await tryEP(["webgpu"]); }
+  catch(e){ await tryEP(["wasm"]); }
+  return BACKEND;
+}
+
+function randn(n){ // Box-Muller
+  const out=new Float32Array(n);
+  for(let i=0;i<n;i+=2){
+    const u1=Math.random()||1e-9,u2=Math.random();
+    const r=Math.sqrt(-2*Math.log(u1)),th=2*Math.PI*u2;
+    out[i]=r*Math.cos(th); if(i+1<n)out[i+1]=r*Math.sin(th);
+  }
+  return out;
+}
+
+// run the DDIM loop for a batch of n cells with one condition vector.
+// `guide` (optional) = {K, strength}: physics guidance on the last K steps.
+async function sampleBatch(which,n,condVec,guidance,steps,onProg,guide){
+  const {session,condDim}=MODELS[which];
+  const px=IMGD*IMGD;
+  let x=randn(n*px);
+  const cond=new Float32Array(n*condDim);
+  for(let i=0;i<n;i++)for(let k=0;k<condDim;k++)cond[i*condDim+k]=condVec[k];
+  const ts=Array.from({length:steps},(_,i)=>Math.trunc((T_STEPS-1)*(1-i/(steps-1))));
+  for(let s=0;s<steps;s++){
+    const t=ts[s];
+    const tArr=new BigInt64Array(n).fill(BigInt(t));
+    const feeds={
+      x:new ort.Tensor("float32",x,[n,1,IMGD,IMGD]),
+      t:new ort.Tensor("int64",tArr,[n]),
+      cond:new ort.Tensor("float32",cond,[n,condDim])
+    };
+    const out=await session.run(feeds);
+    const ec=out.eps_c.data, eu=out.eps_u.data;
+    const a=abar[t], sa=Math.sqrt(a), s1=Math.sqrt(1-a);
+    const last=s===steps-1, aP=last?0:abar[ts[s+1]];
+    // CFG combine, then form the clean-cell estimate x0 for the whole batch
+    const epsA=new Float32Array(n*px), x0A=new Float32Array(n*px);
+    for(let k=0;k<n*px;k++){
+      const eps=eu[k]+guidance*(ec[k]-eu[k]); epsA[k]=eps;
+      let x0=(x[k]-s1*eps)/sa; x0A[k]= x0<-1?-1:x0>1?1:x0;
+    }
+    // physics guidance on x0 during the last K steps (x0 is meaningful there):
+    // nudge each cell up the stiffness gradient, volume-preserved by centering
+    if(guide && s>=steps-guide.K){
+      for(let i=0;i<n;i++){
+        const off=i*px, dens=new Float64Array(px);
+        for(let k=0;k<px;k++) dens[k]=(x0A[off+k]+1)*0.5;
+        const {g,nu}=stiffnessGrad(dens,IMGD,{cg:60,objective:guide.objective,beta:guide.beta});
+        // target-aware: once an auxetic cell has reached the requested ν, stop
+        // pushing it — avoids overshoot (accuracy) and lets cells settle at
+        // different depths (diversity)
+        if(guide.objective==="auxetic" && guide.target!=null && nu<=guide.target) continue;
+        let mean=0; for(let k=0;k<px;k++) mean+=g[k]; mean/=px;
+        let mx=1e-12; for(let k=0;k<px;k++){const a2=Math.abs(g[k]-mean); if(a2>mx)mx=a2;}
+        const lr=guide.strength;
+        for(let k=0;k<px;k++){let v=x0A[off+k]+lr*(g[k]-mean)/mx; x0A[off+k]= v<-1?-1:v>1?1:v;}
+      }
+    }
+    const nx=new Float32Array(n*px);
+    for(let k=0;k<n*px;k++) nx[k]= last? x0A[k] : Math.sqrt(aP)*x0A[k]+Math.sqrt(1-aP)*epsA[k];
+    x=nx;
+    if(onProg && s%4===0){onProg(s/steps); await new Promise(r=>setTimeout(r,0));}
+  }
+  const cells=[];
+  for(let i=0;i<n;i++){
+    const a=new Uint8Array(px);
+    for(let k=0;k<px;k++) a[k]=(x[i*px+k]+1)/2>=0.5?1:0;
+    cells.push(a);
+  }
+  return cells;
+}
+
+// ===================== evaluate a 32x32 cell =====================
+// homogenized at NATIVE 32x32 (the old 32->24 downsample distorted thin
+// features such as the auxetic family's corner hinges)
+function evaluateCell(a){
+  const con=components(a,IMGD);
+  const connected=con.percX&&con.percY;
+  let phys={Ex:0,Ey:0,nu:0,G:0};
+  if(con.solid>4) phys=homogenize(a,IMGD);
+  return {vf:volumeFraction(a),comps:con.count,connected,
+          sym:symmetryScore(a,IMGD),E:Math.max(0,0.5*(phys.Ex+phys.Ey)),nu:phys.nu};
+}
+
+// ===================== UI =====================
+const vf=document.getElementById("vf");
+const guid=document.getElementById("guid");
+const steps=document.getElementById("steps");
+const go=document.getElementById("go");
+const status=document.getElementById("status");
+const results=document.getElementById("results");
+
+vf.oninput=()=>{document.getElementById("vfL").textContent=(+vf.value).toFixed(2);};
+guid.oninput=()=>{document.getElementById("guidL").textContent=(+guid.value).toFixed(1);};
+steps.oninput=()=>{document.getElementById("stepsL").textContent=steps.value;};
+
+let STIFF=2, SYM=false;
+const nuT=document.getElementById("nuT");
+function nuTarget(){return +nuT.value;}
+function auxMode(){return nuTarget()<-0.05;}
+nuT.oninput=()=>{
+  const v=nuTarget();
+  document.getElementById("nuL").textContent=
+    (v>=0?"+":"")+v.toFixed(2)+(auxMode()?" (auxetic model)":" (standard)");
+};
+document.getElementById("stiff").onclick=e=>{
+  if(e.target.dataset.i!==undefined){
+    [...document.getElementById("stiff").children].forEach(b=>b.classList.remove("on"));
+    e.target.classList.add("on");
+    STIFF=+e.target.dataset.i;
+  }
+};
+document.getElementById("symT").onclick=()=>{
+  SYM=!SYM;
+  document.getElementById("symT").classList.toggle("on",SYM);
+};
+// always on (toggles removed from the UI): despeckle, SIMP polish, physics guidance
+const SOLID=true, OPT=true, GUIDE=true;
+
+function drawCell(canvas,a,n){
+  const tile=2;
+  canvas.width=n*tile;canvas.height=n*tile;
+  const ctx=canvas.getContext("2d"),img=ctx.createImageData(n*tile,n*tile);
+  for(let ty=0;ty<tile;ty++)for(let tx=0;tx<tile;tx++)
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const s=a[y*n+x], X=tx*n+x, Y=ty*n+y, idx=(Y*n*tile+X)*4;
+      img.data[idx]=s?0:255;img.data[idx+1]=s?0:255;img.data[idx+2]=s?0:255;img.data[idx+3]=255;
+    }
+  ctx.putImageData(img,0,0);
+}
+
+go.onclick=async()=>{
+  const isAux=auxMode(), which=isAux?"aux":"std";
+  if(!MODELS[which].session){
+    status.textContent="Loading "+(isAux?"auxetic specialist":"standard")+" model…";
+    try{ const be=await loadModel(which); status.textContent="Model loaded ("+be+" backend)."; }
+    catch(e){ status.textContent="Failed to load model. Run from a local web server so the .onnx file can be fetched. Error: "+e.message; return; }
+  }
+  go.disabled=true; results.innerHTML="";
+  const targetVF=+vf.value, targetNu=nuTarget();
+  // auxetic ν is hard for the model to hit, so draw a larger pool and pick the
+  // best + most diverse (best-of-N accuracy, MMR diversity below)
+  const guidance=+guid.value, nSteps=+steps.value, n=isAux?24:8;
+  const stiffName=["low","medium","high"][STIFF];
+  // request mapping: standard model uses the measured vf calibration map; the
+  // aux specialist's nu response lives in the tail, so ask deeper than target
+  let condVec;
+  if(isAux){
+    // measured (ep120): every request depth yields ~50-60% auxetic cells with
+    // the tail deepening as requested, so pass the target through (clamped)
+    // and let the measurement ranking pick the closest cells
+    const nuReq=Math.min(-0.2,Math.max(-1.0,targetNu));
+    condVec=[targetVF,nuReq];
+  }else{
+    const c=[vfRequestFor(targetVF),0,0,0]; c[1+STIFF]=1; condVec=c;
+  }
+  // physics guidance (Option D): steer sampling over the last K denoising steps,
+  // toward stiffer cells (std) or lower Poisson (auxetic).
+  const guide=GUIDE
+    ? {K:Math.min(12,Math.max(4,Math.round(nSteps*0.3))), strength:0.25,
+       objective:isAux?"auxetic":"bulk", beta:0.5, target:isAux?targetNu:null} : null;
+  status.textContent="Sampling "+n+" cells (target vf "+targetVF.toFixed(2)+
+    (isAux?", target ν "+targetNu.toFixed(2)+", auxetic model":", stiffness "+stiffName)+
+    (guide?", physics-guided":"")+")…";
+  let cells=await sampleBatch(which,n,condVec,guidance,nSteps,p=>{
+    status.textContent="Denoising… "+Math.round(p*100)+"%"+(guide?" (guided)":"");
+  },guide);
+  if(SYM){
+    cells=cells.map(a=>{
+      const n2=IMGD,out=new Uint8Array(n2*n2);
+      for(let y=0;y<n2;y++)for(let x=0;x<n2;x++){
+        const xm=n2-1-x,ym=n2-1-y;
+        const v=a[y*n2+x]+a[y*n2+xm]+a[ym*n2+x]+a[ym*n2+xm];
+        out[y*n2+x]=v>=2?1:0;
+      }
+      return out;
+    });
+  }
+  if(SOLID){
+    const minSize=Math.max(4,Math.round(0.006*IMGD*IMGD));  // ~6 px on 32x32
+    cells=cells.map(a=>despeckle(a,IMGD,minSize));
+  }
+  if(OPT){   // SIMP polish: max stiffness (std) or minimise Poisson (auxetic)
+    const minSize=Math.max(4,Math.round(0.006*IMGD*IMGD));
+    for(let i=0;i<cells.length;i++){
+      status.textContent="Optimizing (SIMP polish) "+(i+1)+"/"+cells.length+"…";
+      await new Promise(r=>setTimeout(r,0));
+      const vfHere=volumeFraction(cells[i]);
+      // Iteration counts and the auxetic beta are set from an offline attribution
+      // study (n=16-40, frozen model, same homogenizer as here):
+      //  - std path: with guidance on, the polish reaches ~96% of its converged
+      //    stiffness in ~5 iters (guided+SIMP-5 E 0.212 vs guided+SIMP-15 E 0.220).
+      //  - auxetic path: beta=0.5 was COUNTERPRODUCTIVE — its stiffness penalty
+      //    drove nu POSITIVE (median +0.11), so the keep-if-better rule discarded
+      //    every polish and the 30 iters were wasted. beta=0 instead deepens nu
+      //    from ~-0.10 (raw) to ~-0.54 by 5 iters (converges ~-0.60), while E and
+      //    connectivity also improve; 95% of the depth lands by ~6 iters. Raise
+      //    beta (e.g. 0.2) to trade nu-depth for stiffness.
+      const opt=isAux
+        ? {iters:6,rmin:1.5,objective:"auxetic",symmetric:true,beta:0.0}
+        : {iters:5,rmin:2.0};
+      let pol=optimizeCell(cells[i],IMGD,vfHere,opt);
+      if(SOLID) pol=despeckle(pol,IMGD,minSize);
+      // auxetic: keep the polish only if it actually lowered measured Poisson,
+      // so the step can deepen auxeticity but never harm it
+      if(isAux){ if(evaluateCell(pol).nu < evaluateCell(cells[i]).nu) cells[i]=pol; }
+      else cells[i]=pol;
+    }
+  }
+  status.textContent="Evaluating with in-browser homogenization…";
+  const scored=cells.map(a=>({a,m:evaluateCell(a)}));
+  // accuracy score: connected, on-vf, and (auxetic) close to the target ν
+  const sc=m=>(m.connected?1.5:0) - 0.15*Math.max(0,m.comps-1) - Math.abs(m.vf-targetVF) +
+    (isAux? -Math.abs(m.nu-targetNu)*2.5 : (STIFF===2?m.E:STIFF===0?-m.E:0)*0.5);
+  scored.forEach(s=>s.score=sc(s.m));
+  const iou=(a,b)=>{let inter=0,uni=0;for(let i=0;i<a.length;i++){inter+=a[i]&b[i];uni+=a[i]|b[i];}return uni?inter/uni:1;};
+  if(isAux){
+    // diversity-aware ordering (max-marginal-relevance): the best match first,
+    // then repeatedly the candidate that scores well AND differs most (low IoU)
+    // from those already shown -> accurate best cell + a varied auxetic set
+    const lambda=0.6, chosen=[], pool=scored.slice();
+    while(pool.length){
+      let bi=0,bv=-Infinity;
+      for(let i=0;i<pool.length;i++){
+        let sim=0; for(const c of chosen){const v=iou(pool[i].a,c.a); if(v>sim)sim=v;}
+        const mmr=pool[i].score-lambda*sim;
+        if(mmr>bv){bv=mmr;bi=i;}
+      }
+      chosen.push(pool.splice(bi,1)[0]);
+    }
+    scored.length=0; scored.push(...chosen);
+  }else{
+    scored.sort((p,q)=>q.score-p.score);
+  }
+  let done="Done. "+scored.filter(s=>s.m.connected).length+"/"+n+" connected.";
+  if(isAux){
+    const minNu=Math.min(...scored.map(s=>s.m.nu));
+    const nAux=scored.filter(s=>s.m.nu<-0.01).length;
+    const bestDnu=Math.abs(scored[0].m.nu-targetNu);
+    const top=scored.slice(0,Math.min(8,scored.length));   // shown-set diversity
+    let sum=0,cnt=0;for(let i=0;i<top.length;i++)for(let j=i+1;j<top.length;j++){sum+=iou(top[i].a,top[j].a);cnt++;}
+    const div=cnt?1-sum/cnt:0;
+    done+=" Best ν "+scored[0].m.nu.toFixed(3)+" (target "+targetNu.toFixed(2)+", |Δ| "+
+      bestDnu.toFixed(3)+"); lowest "+minNu.toFixed(3)+", "+nAux+"/"+n+" auxetic; top-8 diversity "+div.toFixed(2)+".";
+  }
+  status.textContent=done;
+  const grid=document.createElement("div");
+  grid.className="grid";
+  scored.forEach((p,i)=>{
+    const m=p.m;
+    const cell=document.createElement("div");
+    cell.className="cell"+(i===0?" best":"");
+    const cv=document.createElement("canvas");
+    drawCell(cv,p.a,IMGD);
+    cell.appendChild(cv);
+    const cap=document.createElement("div");
+    cap.innerHTML=(i===0?"<b>best match</b><br>":"")+
+      "vf "+m.vf.toFixed(3)+" / "+targetVF.toFixed(2)+"<br>"+
+      "connected "+(m.connected?"yes":"no")+", "+m.comps+" pieces<br>"+
+      "E "+m.E.toFixed(3)+", nu "+m.nu.toFixed(3)+
+      (isAux?" / "+targetNu.toFixed(2):"")+(m.nu<0?" auxetic":"");
+    cell.appendChild(cap);
+    grid.appendChild(cell);
+  });
+  results.appendChild(grid);
+  go.disabled=false;
+};
+</script></body></html>

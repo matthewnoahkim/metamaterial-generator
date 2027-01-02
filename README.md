@@ -14,9 +14,9 @@ physics evaluator → VAE baseline → conditional diffusion → validation.
 
 Two pages:
 
-- **`index.html`** — runs the trained diffusion model (`model/ddpm2_ep25.onnx`)
+- **`diffusion.html`** — runs the trained diffusion model (`model/ddpm2_ep25.onnx`)
   in-browser via ONNX Runtime Web. Conditions on volume fraction + stiffness.
-- **`procedural/index.html`** — no model download; generates candidates with a
+- **`index.html`** (default) — no model download; generates candidates with a
   fast procedural generator and the same in-browser evaluator. Good as a fallback
   and for instant results.
 
@@ -27,7 +27,7 @@ The model page fetches a local `.onnx` file, so it must be served over HTTP (a
 
 ```bash
 python3 -m http.server 8000
-# then open http://localhost:8000/index.html
+# then open http://localhost:8000/diffusion.html
 ```
 
 The procedural page works by opening the file directly, no server needed.
@@ -111,8 +111,9 @@ routed by the target ν:
 ## Repository layout
 
 ```
-index.html              in-browser diffusion app (loads the ONNX models)
-procedural/index.html   procedural generator + same evaluator (no download)
+index.html              procedural generator + same evaluator (default, no download)
+diffusion.html          in-browser diffusion app (loads the ONNX models)
+procedural/index.html   redirect to index.html (keeps old links working)
 model/
   ddpm2_ep25.onnx       standard diffusion model (vf + stiffness)
   ddpm_aux_ep120.onnx   auxetic specialist (vf + nu, rotating-squares family)
